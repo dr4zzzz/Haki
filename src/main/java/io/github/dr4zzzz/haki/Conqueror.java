@@ -49,7 +49,7 @@ public final class Conqueror {
         final ServerWorld world;
         final Vec3d center;
         int due, hits;
-        Deque<MobEntity> targets;
+        LinkedHashSet<MobEntity> targets;
         Wave(ServerPlayerEntity player,ServerWorld world,Vec3d center,int due) {
             this.player=player; this.world=world; this.center=center; this.due=due;
         }
@@ -60,10 +60,11 @@ public final class Conqueror {
         public Id<Cast> getId() { return ID; }
     }
     // An entity id identifies the kneeling player. Negative ids mark lightning contacts.
-    record Cue(int id, double x, double y, double z) implements CustomPayload {
-        static final Id<Cue> ID = new Id<>(Identifier.of("haki","domain"));
+    record Cue(int id, int target, double x, double y, double z) implements CustomPayload {
+        static final Id<Cue> ID = new Id<>(Identifier.of("haki","domain_v2"));
         static final PacketCodec<RegistryByteBuf,Cue> CODEC = PacketCodec.tuple(
-                PacketCodecs.VAR_INT, Cue::id, PacketCodecs.DOUBLE, Cue::x,
+                PacketCodecs.VAR_INT, Cue::id, PacketCodecs.VAR_INT, Cue::target,
+                PacketCodecs.DOUBLE, Cue::x,
                 PacketCodecs.DOUBLE, Cue::y, PacketCodecs.DOUBLE, Cue::z, Cue::new);
         public Id<Cue> getId() { return ID; }
     }
@@ -81,7 +82,7 @@ public final class Conqueror {
             frozen.entrySet().removeIf(e -> e.getKey().isRemoved() || tick >= e.getValue());
             cooldown.values().removeIf(end -> tick >= end);
             pending.values().removeIf(w -> {
-                if (!w.player.isAlive() || w.player.isRemoved() || w.player.getWorld()!=w.world) return true;
+                if (!w.player.isAlive() || w.player.isRemoved() || w.player.isSpectator() || w.player.getWorld()!=w.world) return true;
                 if (tick < w.due) return false;
                 return strike(w,tick);
             });
@@ -92,11 +93,16 @@ public final class Conqueror {
     }
 
     public static boolean stunned(MobEntity mob) {
-        return !mob.getWorld().isClient() && frozen.containsKey(mob);
+        if (mob.getWorld().isClient()) return false;
+        if (frozen.containsKey(mob)) return true;
+        // Membership is the hold: cancellation or unloading a wave releases all queued mobs.
+        for (Wave w : pending.values())
+            if (w.targets!=null && w.targets.contains(mob)) return true;
+        return false;
     }
 
     private static void cast(ServerPlayerEntity p,boolean scene) {
-        if (locked(p)) return;
+        if (locked(p) || pending.containsKey(p.getUuid())) return;
         if (!p.isAlive() || p.isSpectator()) return;
         if (!p.getMainHandStack().isIn(ItemTags.SWORDS) || !p.isOnGround() || p.hasVehicle()
                 || p.isSneaking() || p.isSleeping() || p.isSwimming()) {
@@ -129,7 +135,7 @@ public final class Conqueror {
             locked.put(p,new Anchor(world,c,tick+SCENE_TICKS));
         }
         pending.put(p.getUuid(),new Wave(p,world,c,tick+RELEASE));
-        send(world,c,new Cue(p.getId(),c.x,c.y,c.z));
+        send(world,c,new Cue(p.getId(),-1,c.x,c.y,c.z));
         world.playSound(null,c.x,c.y,c.z,SoundEvents.ENTITY_WARDEN_SONIC_CHARGE,
                 SoundCategory.PLAYERS,0.75f,1.36f);
     }
@@ -140,7 +146,7 @@ public final class Conqueror {
     }
 
     static int interval(int index) {
-        return switch (index) { case 0 -> 10; case 1 -> 5; case 2 -> 2; default -> 1; };
+        return switch (index) { case 0 -> 10; case 1 -> 8; case 2 -> 7; default -> 1; };
     }
 
     static float pitch(int index) {
@@ -155,20 +161,25 @@ public final class Conqueror {
                     m -> m.isAlive() && m.squaredDistanceTo(c) <= RADIUS*RADIUS));
             mobs.sort(Comparator.comparingDouble(MobEntity::getHealth).reversed()
                     .thenComparingDouble(m -> m.squaredDistanceTo(c)).thenComparingInt(MobEntity::getId));
-            w.targets = new ArrayDeque<>(mobs);
+            w.targets = new LinkedHashSet<>(mobs);
+            for (var target : mobs) {
+                target.getNavigation().stop();
+                target.setVelocity(Vec3d.ZERO);
+            }
             if (mobs.isEmpty()) world.playSound(null,c.x,c.y,c.z,STRIKE,SoundCategory.PLAYERS,0.8f,0.76f);
         }
         while (!w.targets.isEmpty()) {
             var mob = w.targets.removeFirst();
             if (!mob.isAlive() || mob.isRemoved() || mob.getWorld()!=world
                     || mob.squaredDistanceTo(c)>RADIUS*RADIUS) continue;
-            frozen.put(mob,tick+STUN);
+            frozen.merge(mob,tick+STUN,Math::max);
             mob.getNavigation().stop();
             mob.setVelocity(Vec3d.ZERO);
             mob.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS,100,0,false,false,true));
             double x=mob.getX(), y=mob.getBodyY(0.55), z=mob.getZ();
             double floor = mob.getY();
-            send(world,c,new Cue(~w.player.getId(),x,floor,z));
+            // Only the opening three contacts carry a camera target.
+            send(world,c,new Cue(~w.player.getId(),w.hits<3 ? mob.getId() : -1,x,floor,z));
             var ground = world.getBlockState(BlockPos.ofFloored(x,floor-0.08,z));
             if (!ground.isAir() && ground.getFluidState().isEmpty()) {
                 world.spawnParticles(new BlockStateParticleEffect(ParticleTypes.BLOCK,ground),

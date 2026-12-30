@@ -32,6 +32,7 @@ public final class Ritual {
     }
 
     private static void clear() {
+        StrikeShot.clear();
         actor = null;
         sceneWorld = null;
         sword = net.minecraft.item.ItemStack.EMPTY;
@@ -90,7 +91,7 @@ public final class Ritual {
             }
             while (impact.wasPressed()) {
                 flash = !flash;
-                p.sendMessage(Text.literal("Armament impact flash " + (flash ? "on" : "off")), true);
+                p.sendMessage(Text.literal("Haki impact frames " + (flash ? "on" : "off")), true);
             }
             while (conquer.wasPressed()) {
                 if (ClientPlayNetworking.canSend(Conqueror.Cast.ID)) {

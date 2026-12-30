@@ -1,6 +1,7 @@
 package io.github.dr4zzzz.haki.mixin;
 
 import io.github.dr4zzzz.haki.Ritual;
+import io.github.dr4zzzz.haki.StrikeShot;
 import net.minecraft.client.render.Camera;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.*;
@@ -38,10 +39,18 @@ abstract class CameraMixin {
             target = target.add(0,0.066*mix*kick,0);
             pitch += 0.48f*mix*kick;
         }
+        float distance = MathHelper.lerp(mix, third ? 4f : 0.55f, Ritual.conquering ? 2.85f+lift*1.65f : 2.65f);
+        var shot=StrikeShot.current(delta);
+        if (shot!=null) {
+            float weight=shot.weight();
+            target=target.lerp(shot.aim(),weight);
+            yaw=MathHelper.lerpAngleDegrees(weight,yaw,shot.yaw());
+            pitch=MathHelper.lerp(weight,pitch,shot.pitch());
+            distance=MathHelper.lerp(weight,distance,shot.distance());
+        }
         thirdPerson = true;
         setRotation(yaw, pitch);
         setPos(target.x, target.y, target.z);
-        float distance = MathHelper.lerp(mix, third ? 4f : 0.55f, Ritual.conquering ? 2.85f+lift*1.65f : 2.65f);
         moveBy(-clipToSpace(distance), 0, 0);
     }
 }

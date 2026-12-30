@@ -30,6 +30,11 @@ public final class Dominion {
                     if (mc.player.getId() == cue.id()) Ritual.begin(mc.player,true);
                 }
                 if (cue.id() < 0) {
+                    if (cue.target()>=0 && ~cue.id()==mc.player.getId() && Ritual.conquering
+                            && Ritual.playing(mc.player) && Ritual.locked(mc.player)) {
+                        StrikeShot.contact(mc.world.getEntityById(cue.target()),
+                                new Vec3d(cue.x(),cue.y(),cue.z()),mc.player);
+                    }
                     // Keep the sphere visible until the last strike has faded.
                     for (int i=0;i<events.size();i++) {
                         Effect e=events.get(i);
@@ -54,6 +59,29 @@ public final class Dominion {
             for (var e:events) if (e.world == ctx.world() && e.id<0) {
                 bolt(entry,ink,e.pos.subtract(camera),clock-e.born+dt,e.seed);
             }
+            var shot=StrikeShot.current(dt);
+            if (Ritual.flash && shot!=null && shot.age()<2.25f) {
+                // The burst sits behind the struck mob, so its actual silhouette cuts into the ink.
+                var stack=ctx.matrixStack();
+                Vec3d centre=shot.aim().subtract(camera);
+                stack.push();
+                stack.translate(centre.x,centre.y,centre.z);
+                stack.multiply(ctx.camera().getRotation());
+                double depth=-Math.max(0.8,shot.distance()*0.24);
+                var m=stack.peek();
+                boolean first=shot.age()<1.15f;
+                for (int i=0;i<30;i++) {
+                    double a=i*Math.PI/15;
+                    Vec3d dir=new Vec3d(Math.cos(a),Math.sin(a),0);
+                    Vec3d side=new Vec3d(-dir.y,dir.x,0).multiply(0.14+0.08*Math.sin(i*17));
+                    Vec3d base=new Vec3d(0,0,depth);
+                    Vec3d mid=base.add(dir.multiply(0.65));
+                    Vec3d tip=base.add(dir.multiply((first ? 1.68 : 1.35)+0.52*Math.sin(i*7)));
+                    quad(m,ink,base,mid.subtract(side),tip,mid.add(side),
+                            i%3==0 ? 0xff09040c : first ? 0xffffefdf : 0xffdc0824);
+                }
+                stack.pop();
+            }
             for (var e : events) if (e.world == ctx.world() && e.id >= 0) {
                 float age = clock - e.born + dt;
                 if (age >= 16 && age < 38) {
@@ -73,6 +101,7 @@ public final class Dominion {
             if (events.isEmpty()) return;
             var mc=MinecraftClient.getInstance();
             if (mc.player==null || mc.options.hudHidden) return;
+            StrikeShot.impact(draw,ticks.getTickDelta(false));
             var eye=mc.gameRenderer.getCamera().getPos();
             float alpha=0;
             for (var e:events) {
@@ -165,7 +194,7 @@ public final class Dominion {
         return Identifier.of("haki","textures/room/haki_"+name+".png");
     }
     private static final Identifier SKIN = texture("shell"), HAZE = texture("smoke"),
-            CRACKS = texture("ground_cracks"), EDGE = texture("victim_vignette");
+            EDGE = texture("victim_vignette");
     private static final Identifier[] ARCS = new Identifier[4], PUFFS = new Identifier[4];
     static {
         for (int i=0;i<4;i++) {
@@ -202,7 +231,6 @@ public final class Dominion {
         surface(m,buffers,ARCS[(frame+1)%4],energy*mix,1+3*offset,0);
         stack.pop();
         if (detail<0.04f) return;
-        cracks(stack.peek(),buffers,e,center,Math.min(3.4f,radius*0.76f),detail);
         for (int index=0;index<24;index++) {
             int i=(index%6)*4+index/6;
             double angle=i*2.39996+0.006*t;
@@ -284,30 +312,6 @@ public final class Dominion {
                              float u,float v,float right,float bottom,int color) {
         uv(m,out,a,1,u,v,color); uv(m,out,b,1,right,v,color);
         uv(m,out,c,1,right,bottom,color); uv(m,out,d,1,u,bottom,color);
-    }
-
-    // Clip the crack decal to the tops of solid blocks, leaving holes over ledges.
-    private static void cracks(MatrixStack.Entry m,VertexConsumerProvider buffers,Effect e,Vec3d center,
-                               float r,float fade) {
-        var out=buffers.getBuffer(RenderLayer.getEntityTranslucent(CRACKS));
-        int floor=(int)Math.floor(e.pos.y-0.01);
-        for (int x=(int)Math.floor(e.pos.x-r);x<e.pos.x+r;x++) {
-            for (int z=(int)Math.floor(e.pos.z-r);z<e.pos.z+r;z++) {
-                for (int y=floor+1;y>=floor-1;y--) {
-                    var pos=new net.minecraft.util.math.BlockPos(x,y,z);
-                    var block=e.world.getBlockState(pos);
-                    if (block.isAir()) continue;
-                    if (!block.isFullCube(e.world,pos) || !e.world.getBlockState(pos.up()).isAir()) break;
-                    double a=Math.max(-r,x-e.pos.x), b=Math.min(r,x+1-e.pos.x);
-                    double c=Math.max(-r,z-e.pos.z), d=Math.min(r,z+1-e.pos.z);
-                    double h=y+1.018-e.pos.y;
-                    tile(m,out,center.add(a,h,c),center.add(b,h,c),center.add(b,h,d),center.add(a,h,d),
-                            (float)(a+r)/(2*r),(float)(c+r)/(2*r),(float)(b+r)/(2*r),(float)(d+r)/(2*r),
-                            tint(fade*0.85f));
-                    break;
-                }
-            }
-        }
     }
 
     private static void bolt(MatrixStack.Entry m,VertexConsumer out,Vec3d hit,float t,int seed) {
