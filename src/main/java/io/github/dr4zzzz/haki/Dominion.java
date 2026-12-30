@@ -1,6 +1,10 @@
 package io.github.dr4zzzz.haki;
 
 import java.util.*;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.text.Text;
@@ -20,7 +24,70 @@ public final class Dominion {
     private static int clock;
     private record Effect(ClientWorld world,int id,Vec3d pos,int born,int seed,int end) {}
 
+    // Local render-only rehearsal. No fake network player or server-side ability.
+    private static final int DEMO=Integer.MAX_VALUE;
+    private record Preview(ClientWorld world,Vec3d pos,float facing,int start,boolean loop,
+                           net.minecraft.item.ItemStack weapon) {}
+    private static Preview demo;
+
+    private static int stopPreview() {
+        demo=null;
+        events.removeIf(e -> e.id==DEMO || e.id==~DEMO);
+        return 1;
+    }
+
+    private static int preview(boolean loop) {
+        var mc=MinecraftClient.getInstance();
+        if (mc.player==null || mc.world==null) return 0;
+        stopPreview();
+        var held=mc.player.getMainHandStack();
+        var weapon=held.isIn(net.minecraft.registry.tag.ItemTags.SWORDS) ? held.copy()
+                : new net.minecraft.item.ItemStack(net.minecraft.item.Items.IRON_SWORD);
+        demo=new Preview(mc.world,mc.player.getPos(),mc.player.getYaw(),clock+100,loop,weapon);
+        mc.player.sendMessage(Text.literal("ROOM preview here in 5 seconds. Walk away to watch. /hakitest stop"),false);
+        return 1;
+    }
+
+    private static void rehearse(MinecraftClient client) {
+        if (demo==null) return;
+        if (demo.world!=client.world || client.player==null || !client.player.isAlive()) {
+            stopPreview();
+            return;
+        }
+        int age=clock-demo.start;
+        if (age>=100) {
+            if (!demo.loop) { stopPreview(); return; }
+            demo=new Preview(demo.world,demo.pos,demo.facing,clock+100,true,demo.weapon);
+            return;
+        }
+        Vec3d p=demo.pos;
+        if (age==0) {
+            events.add(new Effect(demo.world,DEMO,p,clock,37,clock+87));
+            demo.world.playSound(p.x,p.y,p.z,SoundEvents.ENTITY_WARDEN_SONIC_CHARGE,
+                    SoundCategory.PLAYERS,0.75f,1.36f,false);
+        }
+        int due=Conqueror.RELEASE;
+        for (int i=0;i<Conqueror.SHOTS;i++) {
+            if (age==due) {
+                Vec3d mark=p.add(Vec3d.fromPolar(0,demo.facing+45+90*i).multiply(4.5));
+                // Snap to a nearby solid surface, including uneven ground.
+                var ray=demo.world.raycast(new net.minecraft.world.RaycastContext(mark.add(0,2,0),
+                        mark.add(0,-3,0),net.minecraft.world.RaycastContext.ShapeType.COLLIDER,
+                        net.minecraft.world.RaycastContext.FluidHandling.NONE,client.player));
+                if (ray.getType()==net.minecraft.util.hit.HitResult.Type.BLOCK) mark=ray.getPos();
+                events.add(new Effect(demo.world,~DEMO,mark,clock,37+i*19,clock+12));
+                demo.world.playSound(mark.x,mark.y,mark.z,Conqueror.STRIKE,SoundCategory.PLAYERS,
+                        1.1f,Conqueror.pitch(i),false);
+            }
+            due+=Conqueror.interval(i);
+        }
+    }
+
     static void init() {
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher,access) -> dispatcher.register(
+                literal("hakitest").executes(c -> preview(false))
+                    .then(literal("loop").executes(c -> preview(true)))
+                    .then(literal("stop").executes(c -> stopPreview()))));
         ClientPlayNetworking.registerGlobalReceiver(Conqueror.Cue.ID,(cue,ctx) ->
             ctx.client().execute(() -> {
                 var mc = ctx.client();
@@ -47,14 +114,26 @@ public final class Dominion {
                 events.add(new Effect(mc.world,cue.id(),pos,clock,pos.hashCode() ^ clock,clock+(cue.id()<0?12:61)));
             }));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (!client.isPaused()) clock++;
+            if (!client.isPaused()) { clock++; rehearse(client); }
             events.removeIf(e -> e.world != client.world || clock >= e.end);
         });
         WorldRenderEvents.AFTER_ENTITIES.register(ctx -> {
-            if (events.isEmpty() || ctx.matrixStack()==null || ctx.consumers()==null) return;
+            if ((events.isEmpty() && demo==null) || ctx.matrixStack()==null || ctx.consumers()==null) return;
             var entry = ctx.matrixStack().peek();
             var camera = ctx.camera().getPos();
             float dt = ctx.tickCounter().getTickDelta(false);
+            if (demo!=null && demo.world==ctx.world() && MinecraftClient.getInstance().player!=null) {
+                float age=clock-demo.start+dt;
+                Vec3d at=demo.pos.subtract(camera);
+                var stack=ctx.matrixStack();
+                stack.push();
+                stack.translate(at.x,at.y,at.z);
+                Knight.preview(MinecraftClient.getInstance().player,Math.max(0,age),stack,
+                        ctx.consumers(),demo.facing,demo.weapon);
+                stack.pop();
+                if (age>=16 && age<38)
+                    speak(stack,ctx.consumers(),ctx.camera(),at.add(0,1.96,0),age);
+            }
             var ink = ctx.consumers().getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
             for (var e:events) if (e.world == ctx.world() && e.id<0) {
                 bolt(entry,ink,e.pos.subtract(camera),clock-e.born+dt,e.seed);
@@ -84,7 +163,7 @@ public final class Dominion {
             }
             for (var e : events) if (e.world == ctx.world() && e.id >= 0) {
                 float age = clock - e.born + dt;
-                if (age >= 16 && age < 38) {
+                if (e.id!=DEMO && age >= 16 && age < 38) {
                     var actor = e.world.getEntityById(e.id);
                     if (actor == null || actor.isInvisible() || !actor.isAlive()) continue;
                     boolean local = actor == MinecraftClient.getInstance().player;
@@ -225,7 +304,8 @@ public final class Dominion {
         surface(m,buffers,HAZE,0.59f*detail,1+offset,t*0.00095f);
         float phase=(t-13)/16f;
         int frame=(int)phase;
-        float mix=Ritual.ease(phase-frame);
+        // Hold each pixel pattern, with a brief dissolve between frames.
+        float mix=Ritual.ease((phase-frame-0.72f)/0.28f);
         float energy=detail*(0.61f+0.18f*Ritual.ease(1-Math.abs(t-Conqueror.RELEASE)/10));
         surface(m,buffers,ARCS[frame%4],energy*(1-mix),1+2*offset,0);
         surface(m,buffers,ARCS[(frame+1)%4],energy*mix,1+3*offset,0);
@@ -319,20 +399,37 @@ public final class Dominion {
         if (power < 0.03f) return;
         Random rng = new Random(seed);
         shock(m,out,hit,t,seed);
-        Vec3d last=hit;
-        for (int i=1; i<=22; i++) {
-            double h=0.95*i;
-            double spread=Math.min(1.05,0.11*i);
-            Vec3d next=hit.add((rng.nextDouble()-0.5)*spread,h,(rng.nextDouble()-0.5)*spread);
-            double width = (0.24-0.004*i)*power;
-            line(m,out,last,next,width);
-            if (i%6==3) {
-                Vec3d end=next.add(rng.nextDouble()*1.5-0.75,-0.55,rng.nextDouble()*1.2-0.6);
-                line(m,out,next,end,0.085*power);
-                line(m,out,end,end.add(end.subtract(next).multiply(0.65)).add(0,-0.73,0),0.038*power);
+        // Quantised risers and right-angle steps on a 3/16-block grid.
+        double grid=3.0/16;
+        int x=0,z=0,y=0;
+        for (int i=0;i<24;i++) {
+            int top=y+3+rng.nextInt(4);
+            double width=(0.186-0.0035*i)*power;
+            Vec3d start=hit.add(x*grid,y*grid,z*grid);
+            Vec3d corner=hit.add(x*grid,top*grid,z*grid);
+            step(m,out,start,corner,width);
+            int dx=rng.nextBoolean() ? 1 : -1;
+            if (i%2==0) x+=Math.abs(x)>=2 ? -Integer.signum(x) : dx;
+            else z+=Math.abs(z)>=2 ? -Integer.signum(z) : dx;
+            Vec3d next=hit.add(x*grid,top*grid,z*grid);
+            step(m,out,corner,next,width);
+            if (i%6==2) {
+                Vec3d fork=next.add(dx*grid*2,0,0);
+                Vec3d low=fork.add(0,-grid*2,0);
+                Vec3d end=low.add(dx*grid,0,dx*grid);
+                step(m,out,next,fork,width*0.53);
+                step(m,out,fork,low,width*0.53);
+                step(m,out,low,end,width*0.45);
+                step(m,out,end,end.add(0,-grid*2,0),width*0.36);
             }
-            last=next;
+            y=top;
         }
+    }
+
+    // Overlapping square caps seal the corners of each pixel stair.
+    private static void step(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,double width) {
+        Vec3d cap=b.subtract(a).normalize().multiply(width);
+        line(m,out,a.subtract(cap),b.add(cap),width);
     }
 
     private static void shock(MatrixStack.Entry m,VertexConsumer out,Vec3d hit,float age,int seed) {
@@ -358,7 +455,7 @@ public final class Dominion {
     // Camera-facing ribbons with a dark core and a narrow red border.
     private static void line(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,double width) {
         Vec3d axis=b.subtract(a).crossProduct(a.add(b)).normalize().multiply(width);
-        Vec3d core=axis.multiply(0.68);
+        Vec3d core=axis.multiply(0.57);
         quad(m,out,a.subtract(axis),b.subtract(axis),b.subtract(core),a.subtract(core),0xffff1830);
         quad(m,out,a.subtract(core),b.subtract(core),b.add(core),a.add(core),0xff080309);
         quad(m,out,a.add(core),b.add(core),b.add(axis),a.add(axis),0xffb40019);

@@ -47,7 +47,12 @@ public final class Knight {
 
     public static void draw(AbstractClientPlayerEntity player, float t, MatrixStack m,
                             VertexConsumerProvider buffers, int light) {
-        pose(player,t,m,buffers,light,false);
+        pose(player,t,m,buffers,light,false,Ritual.facing,Ritual.side,Ritual.conquering,Ritual.sword);
+    }
+
+    static void preview(AbstractClientPlayerEntity player,float t,MatrixStack m,
+                        VertexConsumerProvider buffers,float facing,net.minecraft.item.ItemStack blade) {
+        pose(player,t,m,buffers,LightmapTextureManager.MAX_LIGHT_COORDINATE,false,facing,1,true,blade);
     }
 
     // Reuse the posed mesh so the impact frame follows handedness and skin width.
@@ -61,20 +66,21 @@ public final class Knight {
         m.translate(w*0.5f + Ritual.side*scale*0.16f, h*0.13f, 180);
         m.scale(scale,scale,scale);
         m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(Ritual.side*74));
-        pose(player,t,m,draw.getVertexConsumers(),LightmapTextureManager.MAX_LIGHT_COORDINATE,true);
+        pose(player,t,m,draw.getVertexConsumers(),LightmapTextureManager.MAX_LIGHT_COORDINATE,true,Ritual.facing,Ritual.side,false,Ritual.sword);
         draw.draw();
         m.pop();
     }
 
     private static void pose(AbstractClientPlayerEntity player, float t, MatrixStack m,
-                             VertexConsumerProvider buffers, int light, boolean silhouette) {
-        float bend = Ritual.ease(t/14) * Ritual.ease((Ritual.END-3-t)/9);
+                             VertexConsumerProvider buffers, int light, boolean silhouette,float facing,int side,
+                             boolean conquer,net.minecraft.item.ItemStack weapon) {
+        float bend = Ritual.ease(t/14) * Ritual.ease(((conquer ? Conqueror.ROOM_TICKS : Ritual.END)-3-t)/9);
         float hip = 12+6*bend, lean = 0.21f*bend;
         float neck = hip-12*MathHelper.cos(lean), z = -12*MathHelper.sin(lean);
         boolean slim = player.getSkinTextures().model() == SkinTextures.Model.SLIM;
         m.push();
         if (!silhouette) {
-        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180-Ritual.facing));
+        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180-facing));
         m.scale(-0.9375f,-0.9375f,0.9375f);
         m.translate(0,-1.5,0);
         }
@@ -85,7 +91,7 @@ public final class Knight {
         skin(place(box("hat",32,0,-4,-8,-4,8,8,8,0.5f),0,neck,z,bow),player,m,buffers,light,silhouette);
 
         for (int sign : new int[]{-1,1}) {
-            boolean left = sign == 1, sword = sign == -Ritual.side;
+            boolean left = sign == 1, sword = sign == -side;
             // Six pixels per leg segment. Keep the forward foot on the floor.
             float thigh = sword ? 0.84f*bend : -(float)Math.acos(1-bend);
             float knee = hip+6*MathHelper.cos(thigh);
@@ -109,7 +115,7 @@ public final class Knight {
             skin(place(box(id+"s",left?48:40,left?48:32,offset,-2,-2,w,12,4,0.25f),
                     ax,ay,z,pitch),player,m,buffers,light,silhouette);
             float progress = (t-(sword ? 35 : 37))/(sword ? 19 : 18);
-            if (!Ritual.conquering && !silhouette && progress >= 0) {
+            if (!conquer && !silhouette && progress >= 0) {
                 Coating.paint(arm,left,slim,true,m,buffers,light,(int)t,
                         Math.min(15,(int)(progress*15)));
                 m.push();
@@ -121,14 +127,14 @@ public final class Knight {
             if (sword) {
                 float gripY = ay+8.7f*MathHelper.cos(pitch);
                 float gripZ = z+8.7f*MathHelper.sin(pitch);
-                blade(player,m,buffers,light,sign*(slim?5.5f:6),gripY,gripZ,bend,t,silhouette);
+                blade(player,m,buffers,light,sign*(slim?5.5f:6),gripY,gripZ,bend,t,silhouette,conquer,weapon);
             }
         }
         m.pop();
     }
 
     private static void blade(AbstractClientPlayerEntity player, MatrixStack m, VertexConsumerProvider buffers,
-                              int light,float x,float y,float z,float bend,float t,boolean silhouette) {
+                              int light,float x,float y,float z,float bend,float t,boolean silhouette,boolean conquer,net.minecraft.item.ItemStack weapon) {
         m.push();
         m.translate(x/16,y/16,z/16);
         m.multiply(RotationAxis.POSITIVE_X.rotation(-1.24f*(1-bend)));
@@ -149,10 +155,10 @@ public final class Knight {
         m.push();
         m.translate(0,5.65/16,0);
         m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45));
-        MinecraftClient.getInstance().getItemRenderer().renderItem(Ritual.conquering ? Ritual.sword : player.getMainHandStack(),
+        MinecraftClient.getInstance().getItemRenderer().renderItem(conquer ? weapon : player.getMainHandStack(),
                 ModelTransformationMode.NONE,light,OverlayTexture.DEFAULT_UV,m,buffers,player.getWorld(),0);
         m.pop();
-        if (!Ritual.conquering) current(m,buffers,(t-13)/22f,16,16,1.8f,1.1f,0);
+        if (!conquer) current(m,buffers,(t-13)/22f,16,16,1.8f,1.1f,0);
         m.pop();
     }
 

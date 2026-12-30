@@ -23,7 +23,7 @@ abstract class CameraMixin {
         if (!Ritual.playing(focus)) return;
         Camera camera = (Camera)(Object)this;
         float t = Ritual.time(delta);
-        float mix = Ritual.ease(t/12) * Ritual.ease((Ritual.END-t)/10);
+        float mix = Ritual.ease(t/12) * Ritual.ease((Ritual.duration()-t)/10);
         float yaw = MathHelper.lerpAngleDegrees(mix, camera.getYaw(), Ritual.facing - Ritual.side * (Ritual.conquering ? 9f : 106f));
         float lift = Ritual.conquering ? Ritual.ease((t-13)/23) * Ritual.ease((62-t)/12) : 0;
         float pitch = MathHelper.lerp(mix, camera.getPitch(), 6f+lift*8);

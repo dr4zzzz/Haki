@@ -19,7 +19,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.*;
 
 public final class Conqueror {
-    static final int SCENE_TICKS = 69;
+    static final int SCENE_TICKS = 69, ROOM_TICKS = 78, SHOTS = 4;
     private record Anchor(ServerWorld world, Vec3d pos, int until) {}
     private static final Map<ServerPlayerEntity,Anchor> locked = new IdentityHashMap<>();
 
@@ -40,7 +40,7 @@ public final class Conqueror {
 
     static final int RADIUS = 10, RELEASE = 38, STUN = 20;
     private static final Identifier SOUND_ID = Identifier.of("haki","strike");
-    private static final SoundEvent STRIKE = SoundEvent.of(SOUND_ID);
+    static final SoundEvent STRIKE = SoundEvent.of(SOUND_ID);
     private static final Map<UUID,Wave> pending = new HashMap<>();
     private static final Map<UUID,Integer> cooldown = new HashMap<>();
     private static final Map<MobEntity,Integer> frozen = new IdentityHashMap<>();
@@ -132,7 +132,7 @@ public final class Conqueror {
         if (scene) {
             p.setVelocity(Vec3d.ZERO);
             p.setSprinting(false);
-            locked.put(p,new Anchor(world,c,tick+SCENE_TICKS));
+            locked.put(p,new Anchor(world,c,tick+ROOM_TICKS));
         }
         pending.put(p.getUuid(),new Wave(p,world,c,tick+RELEASE));
         send(world,c,new Cue(p.getId(),-1,c.x,c.y,c.z));
@@ -146,7 +146,7 @@ public final class Conqueror {
     }
 
     static int interval(int index) {
-        return switch (index) { case 0 -> 10; case 1 -> 8; case 2 -> 7; default -> 1; };
+        return switch (index) { case 0 -> 10; case 1 -> 8; case 2 -> 7; case 3 -> 6; default -> 1; };
     }
 
     static float pitch(int index) {
@@ -178,8 +178,8 @@ public final class Conqueror {
             mob.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS,100,0,false,false,true));
             double x=mob.getX(), y=mob.getBodyY(0.55), z=mob.getZ();
             double floor = mob.getY();
-            // Only the opening three contacts carry a camera target.
-            send(world,c,new Cue(~w.player.getId(),w.hits<3 ? mob.getId() : -1,x,floor,z));
+            // Only the opening four contacts carry a camera target.
+            send(world,c,new Cue(~w.player.getId(),w.hits<SHOTS ? mob.getId() : -1,x,floor,z));
             var ground = world.getBlockState(BlockPos.ofFloored(x,floor-0.08,z));
             if (!ground.isAir() && ground.getFluidState().isEmpty()) {
                 world.spawnParticles(new BlockStateParticleEffect(ParticleTypes.BLOCK,ground),

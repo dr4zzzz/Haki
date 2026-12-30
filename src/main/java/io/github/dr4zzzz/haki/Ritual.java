@@ -20,6 +20,7 @@ public final class Ritual {
     private static int start;
     static final int IMPACT = 55;
     public static final int END = Conqueror.SCENE_TICKS;
+    public static int duration() { return conquering ? Conqueror.ROOM_TICKS : END; }
     private static net.minecraft.client.world.ClientWorld sceneWorld;
     static net.minecraft.item.ItemStack sword = net.minecraft.item.ItemStack.EMPTY;
     private static float pitch;
@@ -28,7 +29,7 @@ public final class Ritual {
 
     public static boolean locked(Entity entity) {
         return conquering && entity != null && entity == actor && actor.isAlive()
-                && actor.age-start < END && entity.getWorld() == sceneWorld;
+                && actor.age-start < duration() && entity.getWorld() == sceneWorld;
     }
 
     private static void clear() {
@@ -69,7 +70,7 @@ public final class Ritual {
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             var p = client.player;
-            if (actor != null && (p != actor || p.age-start >= END || !p.isAlive()
+            if (actor != null && (p != actor || p.age-start >= duration() || !p.isAlive()
                     || p.isSpectator() || client.world != sceneWorld || p.squaredDistanceTo(origin)>9)) clear();
             if (locked(p)) {
                 steady(p);
