@@ -8,8 +8,8 @@ import net.minecraft.client.util.math.MatrixStack;
 
 /** Use the actual sword sprite as the mask for both the kneel and normal held-item passes. */
 public final class Blade {
-    private static final int WEST=1, EAST=2, NORTH=4, SOUTH=8, JOIN=16;
-    private record Pixel(float x,float y,float size,float along,int sides,float u,float v) {}
+    private static final int WEST=1, EAST=2, NORTH=4, SOUTH=8;
+    private record Pixel(float x,float y,float size,float along,int coat,int sides,float u,float v) {}
     private static final Map<SpriteContents,List<Pixel>> masks=new WeakHashMap<>();
 
     private static List<Pixel> mask(SpriteContents sprite) {
@@ -31,16 +31,24 @@ public final class Blade {
             if (u==n-1 || sprite.isPixelTransparent(0,u+1,v)) sides|=EAST;
             if (v==0 || sprite.isPixelTransparent(0,u,v-1)) sides|=NORTH;
             if (v==n-1 || sprite.isPixelTransparent(0,u,v+1)) sides|=SOUTH;
-            if ((sides&(NORTH|WEST))==0 && sprite.isPixelTransparent(0,u-1,v-1)) sides|=JOIN;
             float along=(tip-u+v)/(float)(tip-butt);
-            pixels.add(new Pixel((u+0.5f)*size-8,8-(v+0.5f)*size,size,along,sides,
+            // Measure inward in source texels. A typical 16px blade gets a red
+            // outer step backed by a charcoal step, tapering to one on the grip.
+            int reach=Math.max(1,Math.round((2.0f-Ritual.ease((along-0.54f)/0.22f))/size));
+            int rim=Math.max(1,Math.round(0.85f/size));
+            int depth=1;
+            while (depth<=reach && u>=depth && v>=depth &&
+                    !sprite.isPixelTransparent(0,u-depth,v) &&
+                    !sprite.isPixelTransparent(0,u,v-depth)) depth++;
+            boolean opposite=(sides&(SOUTH|EAST))!=0 && (sides&(NORTH|WEST))==0;
+            int coat=depth>reach || opposite ? 0 : depth<=rim ? 1 : 2;
+            pixels.add(new Pixel((u+0.5f)*size-8,8-(v+0.5f)*size,size,along,coat,sides,
                     (u+0.5f)/n,(v+0.5f)/n));
         }
         return pixels;
     }
 
-    // Keep the original material on both faces. Only cut a narrow channel on the
-    // exposed stair steps of the upper-left cutting edge in item space.
+    // Partition whole pixels between the sword and the coating. No coincident faces.
     public static boolean draw(BakedModel original,MatrixStack m,VertexConsumerProvider buffers,
                                int light,float progress,float age,boolean glint) {
         if (progress<=0 || original.hasDepth() || original.isBuiltin()) return false;
@@ -55,49 +63,28 @@ public final class Blade {
                     : net.minecraft.client.render.item.ItemRenderer.getItemGlintConsumer(buffers,
                             RenderLayer.getEntityCutoutNoCull(sprite.getAtlasId()),true,glint);
             for (var p:pixels) {
-                int edge=p.along<=front ? p.sides&(WEST|NORTH|JOIN) : 0;
-                if (ink && edge==0) continue;
+                boolean painted=p.coat!=0 && p.along<=front;
+                if (painted!=ink) continue;
                 float r=p.size/32, x=p.x/16, y=p.y/16, z=1f/32;
-                float width=Math.min(r*1.5f,(0.62f-0.36f*Ritual.ease((p.along-0.53f)/0.27f))/16);
-                float l=x-r, b=y-r, right=x+r, top=y+r;
-                float leftCut=(edge&WEST)!=0 ? l+width : l;
-                float topCut=(edge&NORTH)!=0 ? top-width : top;
+                float u=0.5f, v=0.5f;
+                int color=0xffffffff, illumination=light;
                 if (!ink) {
-                    float u=sprite.getMinU()+(sprite.getMaxU()-sprite.getMinU())*p.u;
-                    float v=sprite.getMinV()+(sprite.getMaxV()-sprite.getMinV())*p.v;
-                    if (edge==JOIN) {
-                        panel(entry,out,l,b,right,top-width,u,v,light,0xffffffff);
-                        panel(entry,out,l+width,top-width,right,top,u,v,light,0xffffffff);
-                    } else panel(entry,out,leftCut,b,right,topCut,u,v,light,0xffffffff);
-                    int bare=p.sides & ~edge;
-                    if ((bare&WEST)!=0) face(entry,out,l,y,0,0,0,z,0,r,0,u,v,light,0xffffffff);
-                    if ((bare&EAST)!=0) face(entry,out,right,y,0,0,0,-z,0,r,0,u,v,light,0xffffffff);
-                    if ((bare&NORTH)!=0) face(entry,out,x,top,0,r,0,0,0,0,-z,u,v,light,0xffffffff);
-                    if ((bare&SOUTH)!=0) face(entry,out,x,b,0,r,0,0,0,0,z,u,v,light,0xffffffff);
-                    continue;
+                    u=sprite.getMinU()+(sprite.getMaxU()-sprite.getMinU())*p.u;
+                    v=sprite.getMinV()+(sprite.getMaxV()-sprite.getMinV())*p.v;
+                } else {
+                    float head=front<1 ? front : (age%52)/35f-0.15f;
+                    float heat=Ritual.ease(1-Math.abs(head-p.along)/0.16f);
+                    if (p.coat==1) {
+                        int red=(int)(163-88*p.along+heat*90);
+                        color=0xff000000|(red<<16)|0x0819;
+                        illumination=LightmapTextureManager.MAX_LIGHT_COORDINATE;
+                    } else color=heat>0.5f ? 0xff420918 : 0xff0a060d;
                 }
-                // A bright vein runs toward the grip, fading into a darker trace there.
-                float head=front<1 ? front : (age%52)/35f-0.15f;
-                float heat=Ritual.ease(1-Math.abs(head-p.along)/0.16f);
-                int red=(int)((162-65*p.along)+heat*88);
-                int color=0xff000000|(red<<16)|0x091b;
-                int black=0xff0c050a, glow=LightmapTextureManager.MAX_LIGHT_COORDINATE;
-                float line=width*0.46f;
-                if (edge==JOIN) {
-                    panel(entry,out,l,top-line,l+line,top,0.5f,0.5f,glow,color);
-                    panel(entry,out,l+line,top-width,l+width,top,0.5f,0.5f,light,black);
-                    panel(entry,out,l,top-width,l+line,top-line,0.5f,0.5f,light,black);
-                }
-                if ((edge&WEST)!=0) {
-                    panel(entry,out,l,b,l+line,top,0.5f,0.5f,glow,color);
-                    panel(entry,out,l+line,b,leftCut,top,0.5f,0.5f,light,black);
-                    face(entry,out,l,y,0,0,0,z,0,r,0,0.5f,0.5f,glow,color);
-                }
-                if ((edge&NORTH)!=0) {
-                    panel(entry,out,leftCut,top-line,right,top,0.5f,0.5f,glow,color);
-                    panel(entry,out,leftCut,topCut,right,top-line,0.5f,0.5f,light,black);
-                    face(entry,out,x,top,0,r,0,0,0,0,-z,0.5f,0.5f,glow,color);
-                }
+                panel(entry,out,x-r,y-r,x+r,y+r,u,v,illumination,color);
+                if ((p.sides&WEST)!=0) face(entry,out,x-r,y,0,0,0,z,0,r,0,u,v,illumination,color);
+                if ((p.sides&EAST)!=0) face(entry,out,x+r,y,0,0,0,-z,0,r,0,u,v,illumination,color);
+                if ((p.sides&NORTH)!=0) face(entry,out,x,y+r,0,r,0,0,0,0,-z,u,v,illumination,color);
+                if ((p.sides&SOUTH)!=0) face(entry,out,x,y-r,0,r,0,0,0,0,z,u,v,illumination,color);
             }
         }
         return true;
