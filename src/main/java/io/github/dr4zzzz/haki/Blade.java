@@ -21,9 +21,13 @@ public final class Blade {
             int u=(int)((i+0.5)*n/grid), v=(int)((j+0.5)*n/grid);
             if (sprite.isPixelTransparent(0,u,v)) continue;
             float x=(i+0.5f)*size-8, y=8-(j+0.5f)*size;
-            // Half of the old 22-unit tip-to-guard span, across the entire blade.
-            float along=(16-x-y)/11f;
-            if (Math.abs(x-y)>7) along=2;
+            // Walk across the blade at a fixed distance from the tip. The northwest
+            // half is the cutting edge. Give the centre texel to ink on odd widths.
+            int front=0,back=0;
+            while (u>front && v>front && !sprite.isPixelTransparent(0,u-front-1,v-front-1)) front++;
+            while (u+back+1<n && v+back+1<n && !sprite.isPixelTransparent(0,u+back+1,v+back+1)) back++;
+            float along=(16-x-y)/20f;
+            if (front>back || Math.abs(x-y)>4 || (front+back+1)*size>4.5f) along=2;
             boolean edge=u==0 || v==0 || sprite.isPixelTransparent(0,u-1,v)
                     || sprite.isPixelTransparent(0,u,v-1);
             int shade=edge ? 0xff343039 : x<y ? 0xff19191e : x==y ? 0xff060609 : 0xff0b0b0e;
