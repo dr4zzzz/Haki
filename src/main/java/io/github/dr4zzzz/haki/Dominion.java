@@ -65,10 +65,29 @@ public final class Dominion {
                     speak(ctx.matrixStack(),ctx.consumers(),ctx.camera(),at,age);
                 }
             }
-            var glass = ctx.consumers().getBuffer(RenderLayer.getEntityTranslucent(WHITE));
             for (var e:events) if (e.world == ctx.world() && e.id>=0) {
-                sphere(ctx.matrixStack(),glass,e.pos.subtract(camera),clock-e.born+dt,e.end-e.born);
+                room(ctx.matrixStack(),ctx.consumers(),ctx.camera(),e,clock-e.born+dt);
             }
+        });
+        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register((draw,ticks) -> {
+            if (events.isEmpty()) return;
+            var mc=MinecraftClient.getInstance();
+            if (mc.player==null || mc.options.hudHidden) return;
+            var eye=mc.gameRenderer.getCamera().getPos();
+            float alpha=0;
+            for (var e:events) {
+                if (e.world!=mc.world || e.id<0 || e.id==mc.player.getId()) continue;
+                float t=clock-e.born+ticks.getTickDelta(false);
+                float depth=Conqueror.RADIUS*growth(t)-(float)eye.distanceTo(e.pos);
+                alpha=Math.max(alpha,Ritual.ease(depth/2)*Ritual.ease((e.end-e.born-t)/13));
+            }
+            if (alpha<=0) return;
+            com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+            draw.setShaderColor(1,1,1,0.32f*alpha);
+            draw.drawTexture(EDGE,0,0,draw.getScaledWindowWidth(),draw.getScaledWindowHeight(),
+                    0f,0f,128,128,128,128);
+            draw.setShaderColor(1,1,1,1);
+            com.mojang.blaze3d.systems.RenderSystem.disableBlend();
         });
     }
 
@@ -94,23 +113,22 @@ public final class Dominion {
                               Vec3d at,float t) {
         var font = MinecraftClient.getInstance().textRenderer;
         Text words = Text.literal("Kneel.").formatted(Formatting.BOLD);
-        int width = font.getWidth(words), pad = (width+1)/2 + 4;
+        int width = font.getWidth(words), pad = (width+1)/2 + 3;
         float pop = Ritual.ease((t-16)/3)*Ritual.ease((38-t)/3);
         if (pop < 0.02f) return;
         matrices.push();
         matrices.translate(at.x,at.y+0.07*pop,at.z);
         matrices.multiply(camera.getRotation());
-        float scale = 0.021f*pop;
+        float scale = 0.018f*pop;
         matrices.scale(scale,-scale,scale);
         var m=matrices.peek();
         var out=buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
         int ink=0xff09070b;
-        patch(m,out,-pad,-6,2*pad,12,0,ink);
-        patch(m,out,-pad+1,-7,2*pad-2,14,0,ink);
-        patch(m,out,-3,7,5,1,0,ink);
-        patch(m,out,-2,8,3,1,0,ink);
-        patch(m,out,-1,9,1,1,0,ink);
-        patch(m,out,-pad+2,6,2*pad-4,1,0.25,0xffa2091b);
+        patch(m,out,-pad,-5,2*pad,10,0,ink);
+        patch(m,out,-pad+1,-6,2*pad-2,12,0,ink);
+        patch(m,out,-2,6,3,1,0,ink);
+        patch(m,out,-1,7,1,1,0,ink);
+        patch(m,out,-pad+2,5,2*pad-4,1,0.25,0xffa2091b);
         matrices.translate(0,0,0.65);
         font.draw(words,-width*0.5f,-4,0xffffead5,false,matrices.peek().getPositionMatrix(),
                 buffers,TextRenderer.TextLayerType.NORMAL,0,LightmapTextureManager.MAX_LIGHT_COORDINATE);
@@ -143,41 +161,138 @@ public final class Dominion {
         return rows;
     }
 
-    private static void sphere(MatrixStack matrices,VertexConsumer out,Vec3d center,float t,int end) {
-        if (t < 13 || t >= end) return;
-        float radius = Conqueror.RADIUS * Ritual.ease((t-13)/(Conqueror.RELEASE-13));
-        int alpha = Math.round(255*0.95f*Ritual.ease((end-t)/13));
-        if (alpha < 2 || radius < 0.12f) return;
-        int color = (alpha << 24) | 0x040309;
-        // Use the same centre as the server's 10-block target check on both sides of the terrain.
-        matrices.push();
-        matrices.translate(center.x,center.y,center.z);
-        matrices.scale(radius,radius,radius);
-        var entry = matrices.peek();
-        for (int k=0; k<BANDS; k++) {
-            Vec3d[] row = SHELL[k], next = SHELL[k+1];
-            for (int i=0; i<SIDES; i++) {
-                int j = (i+1)%SIDES;
-                quad(entry,out,row[i],row[j],next[j],next[i],color);
+    private static Identifier texture(String name) {
+        return Identifier.of("haki","textures/room/haki_"+name+".png");
+    }
+    private static final Identifier SKIN = texture("shell"), HAZE = texture("smoke"),
+            CRACKS = texture("ground_cracks"), EDGE = texture("victim_vignette");
+    private static final Identifier[] ARCS = new Identifier[4], PUFFS = new Identifier[4];
+    static {
+        for (int i=0;i<4;i++) {
+            ARCS[i]=texture("lightning_"+i);
+            PUFFS[i]=texture("smoke_puff_"+i);
+        }
+    }
+
+    private static float growth(float t) {
+        return Ritual.ease((t-13)/(Conqueror.RELEASE-13));
+    }
+
+    private static void room(MatrixStack stack,VertexConsumerProvider buffers,Camera camera,Effect e,float t) {
+        if (t<13) return;
+        float size=growth(t), radius=Conqueror.RADIUS*size;
+        float fade=Ritual.ease((e.end-e.born-t)/13);
+        if (fade<0.01f || radius<0.12f) return;
+        Vec3d center=e.pos.subtract(camera.getPos());
+        boolean inside=center.lengthSquared()<radius*radius;
+        float detail=fade*Ritual.ease(size*4);
+        // The supplied shell already contains its opacity. Keep detail layers on the viewer's side.
+        stack.push();
+        stack.translate(center.x,center.y,center.z);
+        stack.scale(radius,radius,radius);
+        var m=stack.peek();
+        surface(m,buffers,SKIN,fade,1,0);
+        float offset=inside ? -0.006f : 0.006f;
+        surface(m,buffers,HAZE,0.59f*detail,1+offset,t*0.00095f);
+        float phase=(t-13)/16f;
+        int frame=(int)phase;
+        float mix=Ritual.ease(phase-frame);
+        float energy=detail*(0.61f+0.18f*Ritual.ease(1-Math.abs(t-Conqueror.RELEASE)/10));
+        surface(m,buffers,ARCS[frame%4],energy*(1-mix),1+2*offset,0);
+        surface(m,buffers,ARCS[(frame+1)%4],energy*mix,1+3*offset,0);
+        stack.pop();
+        if (detail<0.04f) return;
+        cracks(stack.peek(),buffers,e,center,Math.min(3.4f,radius*0.76f),detail);
+        for (int index=0;index<24;index++) {
+            int i=(index%6)*4+index/6;
+            double angle=i*2.39996+0.006*t;
+            double lift=(1+Math.sin(i*37+t*0.09))*0.32;
+            double distance=radius*(inside ? 0.94 : 1.015);
+            float width=(float)(0.62+0.19*Math.sin(i*17))*Math.min(1,radius/3);
+            stack.push();
+            stack.translate(center.x+distance*Math.cos(angle),center.y+lift,
+                    center.z+distance*Math.sin(angle));
+            stack.multiply(camera.getRotation());
+            var out=buffers.getBuffer(RenderLayer.getEntityTranslucent(PUFFS[i%4]));
+            tile(stack.peek(),out,new Vec3d(-width,width,0),new Vec3d(width,width,0),
+                    new Vec3d(width,-width,0),new Vec3d(-width,-width,0),0,0,1,1,tint(detail*0.72f));
+            stack.pop();
+        }
+    }
+
+    private static int tint(float opacity) {
+        return (Math.round(255*opacity)<<24)|0xffffff;
+    }
+
+    private static void surface(MatrixStack.Entry m,VertexConsumerProvider buffers,Identifier texture,
+                                float opacity,float scale,float scroll) {
+        if (opacity<0.012f) return;
+        var out=buffers.getBuffer(RenderLayer.getEntityTranslucent(texture));
+        int color=tint(opacity);
+        for (int k=0;k<BANDS;k++) {
+            Vec3d[] row=SHELL[k], next=SHELL[k+1];
+            float v=1-k/(float)BANDS, top=1-(k+1)/(float)BANDS;
+            for (int i=0;i<SIDES;i++) {
+                int j=(i+1)%SIDES;
+                float u=i/(float)SIDES+scroll, right=(i+1)/(float)SIDES+scroll;
+                uv(m,out,row[i],scale,u,v,color);
+                uv(m,out,row[j],scale,right,v,color);
+                uv(m,out,next[j],scale,right,top,color);
+                uv(m,out,next[i],scale,u,top,color);
             }
         }
-        matrices.pop();
+    }
+
+    private static void uv(MatrixStack.Entry m,VertexConsumer out,Vec3d p,float s,float u,float v,int color) {
+        out.vertex(m,(float)p.x*s,(float)p.y*s,(float)p.z*s).color(color).texture(u,v)
+                .overlay(OverlayTexture.DEFAULT_UV).light(LightmapTextureManager.MAX_LIGHT_COORDINATE)
+                .normal(m,0,1,0);
+    }
+
+    private static void tile(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,Vec3d c,Vec3d d,
+                             float u,float v,float right,float bottom,int color) {
+        uv(m,out,a,1,u,v,color); uv(m,out,b,1,right,v,color);
+        uv(m,out,c,1,right,bottom,color); uv(m,out,d,1,u,bottom,color);
+    }
+
+    // Clip the crack decal to the tops of solid blocks, leaving holes over ledges.
+    private static void cracks(MatrixStack.Entry m,VertexConsumerProvider buffers,Effect e,Vec3d center,
+                               float r,float fade) {
+        var out=buffers.getBuffer(RenderLayer.getEntityTranslucent(CRACKS));
+        int floor=(int)Math.floor(e.pos.y-0.01);
+        for (int x=(int)Math.floor(e.pos.x-r);x<e.pos.x+r;x++) {
+            for (int z=(int)Math.floor(e.pos.z-r);z<e.pos.z+r;z++) {
+                for (int y=floor+1;y>=floor-1;y--) {
+                    var pos=new net.minecraft.util.math.BlockPos(x,y,z);
+                    var block=e.world.getBlockState(pos);
+                    if (block.isAir()) continue;
+                    if (!block.isFullCube(e.world,pos) || !e.world.getBlockState(pos.up()).isAir()) break;
+                    double a=Math.max(-r,x-e.pos.x), b=Math.min(r,x+1-e.pos.x);
+                    double c=Math.max(-r,z-e.pos.z), d=Math.min(r,z+1-e.pos.z);
+                    double h=y+1.018-e.pos.y;
+                    tile(m,out,center.add(a,h,c),center.add(b,h,c),center.add(b,h,d),center.add(a,h,d),
+                            (float)(a+r)/(2*r),(float)(c+r)/(2*r),(float)(b+r)/(2*r),(float)(d+r)/(2*r),
+                            tint(fade*0.85f));
+                    break;
+                }
+            }
+        }
     }
 
     private static void bolt(MatrixStack.Entry m,VertexConsumer out,Vec3d hit,float t,int seed) {
-        float power = (1-Ritual.ease((t-5)/7))*(t>2 && t<4 ? 0.56f : 1f);
+        float power = (1-Ritual.ease((t-4)/8))*(1-0.18f*Ritual.ease(1-Math.abs(t-3)/2));
         if (power < 0.03f) return;
-        Random rng = new Random(seed + (t>=4 ? 13 : 0));
+        Random rng = new Random(seed);
         shock(m,out,hit,t,seed);
         Vec3d last=hit;
         for (int i=1; i<=22; i++) {
             double h=0.95*i;
-            double spread=Math.min(1.8,0.16*i);
+            double spread=Math.min(1.05,0.11*i);
             Vec3d next=hit.add((rng.nextDouble()-0.5)*spread,h,(rng.nextDouble()-0.5)*spread);
             double width = (0.24-0.004*i)*power;
             line(m,out,last,next,width);
-            if (i%3==2) {
-                Vec3d end=next.add(rng.nextDouble()*2.4-1.2,-0.55,rng.nextDouble()*1.8-0.9);
+            if (i%6==3) {
+                Vec3d end=next.add(rng.nextDouble()*1.5-0.75,-0.55,rng.nextDouble()*1.2-0.6);
                 line(m,out,next,end,0.085*power);
                 line(m,out,end,end.add(end.subtract(next).multiply(0.65)).add(0,-0.73,0),0.038*power);
             }
