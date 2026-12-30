@@ -12,9 +12,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(PlayerEntityRenderer.class)
 abstract class ArmMixin {
-    @Inject(method = "renderArm", at = @At("TAIL"))
-    private void haki$paint(MatrixStack matrices, VertexConsumerProvider buffers, int light,
+    @Inject(method = "renderArm", at = @At("HEAD"), cancellable = true)
+    private void haki$hideFirstPersonArm(MatrixStack matrices, VertexConsumerProvider buffers, int light,
             AbstractClientPlayerEntity player, ModelPart arm, ModelPart sleeve, CallbackInfo ci) {
-        Coating.draw(player, arm, arm.pivotX > 0, false, matrices, buffers, light);
+        if (Coating.active(player)) ci.cancel();
     }
 }
