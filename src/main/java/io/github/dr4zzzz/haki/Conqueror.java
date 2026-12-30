@@ -104,6 +104,10 @@ public final class Conqueror {
         return false;
     }
 
+    static int remaining(ServerPlayerEntity p) {
+        return Math.max(0,cooldown.getOrDefault(p.getUuid(),0)-p.getServer().getTicks());
+    }
+
     private static void cast(ServerPlayerEntity p,boolean scene) {
         if (locked(p) || pending.containsKey(p.getUuid())) return;
         if (!p.isAlive() || p.isSpectator()) return;
@@ -118,17 +122,9 @@ public final class Conqueror {
                 p.sendMessage(Text.translatable("haki.wait"),true);
                 return;
             }
-            var inv = p.getInventory();
-            int slot = 0;
-            while (slot < inv.size() && !(inv.getStack(slot).isOf(Haki.KNOT)
-                    && Haki.charge(inv.getStack(slot)) == Haki.MAX)) slot++;
-            if (slot == inv.size()) {
-                p.sendMessage(Text.translatable("haki.empty"),true);
-                return;
-            }
-            Haki.setCharge(inv.getStack(slot),0);
-            inv.markDirty();
+            if (!Willpower.spend(p)) return;
             cooldown.put(p.getUuid(),tick+KnotItem.DURATION);
+            Willpower.sync(p,false);
         }
         var world = (ServerWorld)p.getWorld();
         Vec3d c = p.getPos();

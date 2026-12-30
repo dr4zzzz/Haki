@@ -33,27 +33,46 @@ final class KnotItem extends Item {
         return false;
     }
 
+    @Override
+    public TypedActionResult<ItemStack> use(World world,PlayerEntity player,Hand hand) {
+        ItemStack stack=player.getStackInHand(hand);
+        if (player.isSpectator() || !player.isAlive()) return TypedActionResult.fail(stack);
+        if (Haki.charge(stack)<Haki.MAX) {
+            if (!world.isClient()) player.sendMessage(Text.translatable("haki.charge",Haki.charge(stack),Haki.MAX),true);
+            return TypedActionResult.fail(stack);
+        }
+        if (player instanceof ServerPlayerEntity p) {
+            if (Conqueror.locked(p)) return TypedActionResult.fail(stack);
+            if (!stack.isOf(Haki.TEST_KNOT)) {
+                if (Willpower.unlocked(p)) {
+                    p.sendMessage(Text.translatable("haki.known"),true);
+                    return TypedActionResult.fail(stack);
+                }
+                Willpower.set(p,Haki.MAX);
+                stack.decrement(1);
+                player.getInventory().markDirty();
+            }
+            Willpower.sync(p,true);
+            world.playSound(null,p.getBlockPos(),SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+                    SoundCategory.PLAYERS,0.9f,0.72f);
+        }
+        return TypedActionResult.success(stack,world.isClient());
+    }
+
     static void activate(ServerPlayerEntity server) {
         if (Conqueror.locked(server) || !server.isAlive() || server.isSpectator()) return;
         if (training(server)) {
             apply(server);
             return;
         }
-        if (Armament.active(server) || server.getItemCooldownManager().isCoolingDown(Haki.KNOT)) {
+        if (Armament.active(server)) {
             server.sendMessage(Text.translatable("haki.busy"), true);
             return;
         }
-        var inventory = server.getInventory();
-        for (int i = 0; i < inventory.size(); i++) {
-            var stack = inventory.getStack(i);
-            if (!stack.isOf(Haki.KNOT) || Haki.charge(stack) != Haki.MAX) continue;
-            Haki.setCharge(stack, 0);
-            inventory.markDirty();
-            server.getItemCooldownManager().set(Haki.KNOT, DURATION);
+        if (Willpower.spend(server)) {
             apply(server);
-            return;
+            Willpower.sync(server,false);
         }
-        server.sendMessage(Text.translatable("haki.empty"), true);
     }
     private static void apply(ServerPlayerEntity server) {
         server.addStatusEffect(new StatusEffectInstance(StatusEffects.STRENGTH, DURATION, 0, false, false, true));
@@ -61,6 +80,5 @@ final class KnotItem extends Item {
         server.getWorld().playSound(null, server.getBlockPos(), SoundEvents.ENTITY_WARDEN_SONIC_BOOM,
                 SoundCategory.PLAYERS, 0.45f, 1.5f);
         Armament.start(server, DURATION);
-        Haki.notifyPlayer(server, server, Haki.MAX, 0);
     }
 }

@@ -62,10 +62,20 @@ public final class Haki implements ModInitializer {
                 .register(entries -> entries.add(KNOT));
         Armament.init();
         Conqueror.init();
-        Leap.init();
+        Willpower.init();
         PayloadTypeRegistry.playS2C().register(Pulse.ID, Pulse.CODEC);
         ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY.register((world, attacker, victim) -> {
             if (!(attacker instanceof ServerPlayerEntity player) || !(victim instanceof MobEntity)) return;
+            if (Willpower.unlocked(player)) {
+                int before=Willpower.get(player);
+                int after=Math.min(MAX,before+(victim instanceof HostileEntity ? 10 : 5));
+                if (after>before) {
+                    Willpower.set(player,after);
+                    Willpower.sync(player,false);
+                    notifyPlayer(player,victim,before,after);
+                }
+                return;
+            }
             var inventory = player.getInventory();
             // Finish the fullest knot first, breaking ties in inventory order.
             ItemStack target = ItemStack.EMPTY;

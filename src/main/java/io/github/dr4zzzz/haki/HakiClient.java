@@ -28,7 +28,7 @@ public final class HakiClient implements ClientModInitializer {
         Coating.init();
         Ritual.init();
         Dominion.init();
-        LeapClient.init();
+        HakiHud.init();
         ClientPlayNetworking.registerGlobalReceiver(Haki.Pulse.ID, (pulse, context) ->
             context.client().execute(() -> {
                 var player = context.client().player;
@@ -48,7 +48,7 @@ public final class HakiClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::update);
         HudRenderCallback.EVENT.register((draw, counter) -> {
             var p = MinecraftClient.getInstance().player;
-            if (!Ritual.playing(p)) render(draw);
+            if (!Ritual.playing(p) && !HakiHud.unlocked()) render(draw);
         });
     }
 

@@ -15,12 +15,6 @@ abstract class PoseMixin {
             at=@At("HEAD"), cancellable=true)
     private void haki$kneel(AbstractClientPlayerEntity p, float yaw, float delta, MatrixStack m,
                             VertexConsumerProvider buffers, int light, CallbackInfo ci) {
-        float brace=LeapClient.brace(p,delta);
-        if (brace>0 && !p.isInvisible() && !Ritual.playing(p)) {
-            Knight.brace(p,brace,delta,m,buffers,light);
-            ci.cancel();
-            return;
-        }
         if (!Ritual.playing(p)) return;
         Knight.draw(p, Ritual.time(delta), m, buffers, light);
         ci.cancel();

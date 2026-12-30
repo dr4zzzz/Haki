@@ -46,27 +46,19 @@ public final class Knight {
 
     public static void draw(AbstractClientPlayerEntity player, float t, MatrixStack m,
                             VertexConsumerProvider buffers, int light) {
-        pose(player,t,m,buffers,light,false,Ritual.facing,Ritual.side,Ritual.conquering,Ritual.sword,-1);
+        pose(player,t,m,buffers,light,false,Ritual.facing,Ritual.side,Ritual.conquering,Ritual.sword);
     }
 
     static void preview(AbstractClientPlayerEntity player,float t,MatrixStack m,
                         VertexConsumerProvider buffers,float facing,net.minecraft.item.ItemStack blade) {
-        pose(player,t,m,buffers,LightmapTextureManager.MAX_LIGHT_COORDINATE,false,facing,1,true,blade,-1);
-    }
-
-    public static void brace(AbstractClientPlayerEntity player,float charge,float delta,MatrixStack m,
-                             VertexConsumerProvider buffers,int light) {
-        pose(player,player.age+delta,m,buffers,light,false,player.getYaw(delta),1,true,
-                net.minecraft.item.ItemStack.EMPTY,charge);
+        pose(player,t,m,buffers,LightmapTextureManager.MAX_LIGHT_COORDINATE,false,facing,1,true,blade);
     }
 
     private static void pose(AbstractClientPlayerEntity player, float t, MatrixStack m,
                              VertexConsumerProvider buffers, int light, boolean silhouette,float facing,int side,
-                             boolean conquer,net.minecraft.item.ItemStack weapon,float charge) {
-        boolean leap=charge>=0;
+                             boolean conquer,net.minecraft.item.ItemStack weapon) {
         float bend = Ritual.ease(t/14) * Ritual.ease(((conquer ? Conqueror.ROOM_TICKS : Ritual.END)-3-t)/9);
-        if (leap) bend=charge;
-        float hip = 12+6*bend, lean = (leap ? 0.66f : 0.21f)*bend;
+        float hip = 12+6*bend, lean = 0.21f*bend;
         float neck = hip-12*MathHelper.cos(lean), z = -12*MathHelper.sin(lean);
         boolean slim = player.getSkinTextures().model() == SkinTextures.Model.SLIM;
         m.push();
@@ -83,17 +75,17 @@ public final class Knight {
         if (armed && !silhouette)
             Coating.collar(coat,true,m,buffers,light,
                     conquer ? Ritual.ease((elapsed-15)/8f) : Ritual.ease((t-51)/8));
-        float bow = bend*(leap ? -0.12f : 0.48f);
+        float bow = bend*0.48f;
         skin(place(box("head",0,0,-4,-8,-4,8,8,8,0),0,neck,z,bow),player,m,buffers,light,silhouette);
         skin(place(box("hat",32,0,-4,-8,-4,8,8,8,0.5f),0,neck,z,bow),player,m,buffers,light,silhouette);
 
         for (int sign : new int[]{-1,1}) {
             boolean left = sign == 1, sword = sign == -side;
             // Six pixels per leg segment. Keep the forward foot on the floor.
-            float thigh = leap ? -(float)Math.acos(1-bend*0.5f) : sword ? 0.84f*bend : -(float)Math.acos(1-bend);
+            float thigh = sword ? 0.84f*bend : -(float)Math.acos(1-bend);
             float knee = hip+6*MathHelper.cos(thigh);
             float kz = 6*MathHelper.sin(thigh);
-            float shin = leap ? -thigh : sword ? (float)Math.acos(MathHelper.clamp((24-knee)/6,0,1)) : 0;
+            float shin = sword ? (float)Math.acos(MathHelper.clamp((24-knee)/6,0,1)) : 0;
             for (int layer=0;layer<2;layer++) {
                 int u = left ? (layer==0 ? 16 : 0) : 0;
                 int v = left ? 48 : 16+16*layer;
@@ -104,7 +96,7 @@ public final class Knight {
             }
             int w = slim ? 3 : 4;
             float ax = sign*5, ay = neck+(slim ? 2.5f : 2);
-            float pitch = leap ? bend*(left ? 1.22f : -0.42f) : sword ? -0.53f-0.88f*bend : -0.55f*bend;
+            float pitch = sword ? -0.53f-0.88f*bend : -0.55f*bend;
             float offset = left ? -1 : 1-w;
             String id = sign+"arm"+w;
             ModelPart arm = place(box(id,left?32:40,left?48:16,offset,-2,-2,w,12,4,0),ax,ay,z,pitch);
@@ -123,7 +115,7 @@ public final class Knight {
                 current(m,buffers,progress,10,12,slim?2.05f:2.55f,2.55f,sign*7);
                 m.pop();
             }
-            if (sword && !leap) {
+            if (sword) {
                 float gripY = ay+8.7f*MathHelper.cos(pitch);
                 float gripZ = z+8.7f*MathHelper.sin(pitch);
                 blade(player,m,buffers,light,sign*(slim?5.5f:6),gripY,gripZ,bend,t,silhouette,conquer,weapon);

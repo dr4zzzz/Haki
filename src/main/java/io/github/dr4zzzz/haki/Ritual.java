@@ -18,7 +18,6 @@ public final class Ritual {
     private static ClientPlayerEntity actor;
     private static Vec3d origin;
     private static int start;
-    static final int IMPACT = 55;
     public static final int END = Conqueror.SCENE_TICKS;
     public static int duration() { return conquering ? Conqueror.ROOM_TICKS : END; }
     private static net.minecraft.client.world.ClientWorld sceneWorld;
@@ -59,9 +58,10 @@ public final class Ritual {
                 InputUtil.Type.KEYSYM, code, "category.haki"));
     }
 
+    static KeyBinding activate,conquer;
     static void init() {
-        var activate = key("activate", GLFW.GLFW_KEY_H);
-        var conquer = key("conquer", GLFW.GLFW_KEY_J);
+        activate = key("activate", GLFW.GLFW_KEY_H);
+        conquer = key("conquer", GLFW.GLFW_KEY_J);
         var impact = key("flash", GLFW.GLFW_KEY_UNKNOWN);
         var toggle = key("scene", GLFW.GLFW_KEY_K);
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler,client) -> {
@@ -72,8 +72,8 @@ public final class Ritual {
             var p = client.player;
             if (actor != null && (p != actor || p.age-start >= duration() || !p.isAlive()
                     || p.isSpectator() || client.world != sceneWorld || p.squaredDistanceTo(origin)>9)) clear();
-            if (locked(p) || LeapClient.holding()) {
-                if (locked(p)) steady(p);
+            if (locked(p)) {
+                steady(p);
                 // Drain queued actions instead of replaying them at the end.
                 while (toggle.wasPressed()) {}
                 while (impact.wasPressed()) {}
@@ -92,7 +92,7 @@ public final class Ritual {
             }
             while (impact.wasPressed()) {
                 flash = !flash;
-                p.sendMessage(Text.literal("Haki impact frames " + (flash ? "on" : "off")), true);
+                p.sendMessage(Text.literal("Conqueror’s impact frames " + (flash ? "on" : "off")), true);
             }
             while (conquer.wasPressed()) {
                 if (ClientPlayNetworking.canSend(Conqueror.Cast.ID)) {

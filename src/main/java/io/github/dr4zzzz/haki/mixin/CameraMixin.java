@@ -1,7 +1,6 @@
 package io.github.dr4zzzz.haki.mixin;
 
 import io.github.dr4zzzz.haki.Ritual;
-import io.github.dr4zzzz.haki.LeapClient;
 import io.github.dr4zzzz.haki.StrikeShot;
 import net.minecraft.client.render.Camera;
 import net.minecraft.entity.Entity;
@@ -21,20 +20,8 @@ abstract class CameraMixin {
 
     @Inject(method="update", at=@At("TAIL"))
     private void haki$pan(BlockView level, Entity focus, boolean third, boolean front, float delta, CallbackInfo ci) {
+        if (!Ritual.playing(focus)) return;
         Camera camera = (Camera)(Object)this;
-        if (!Ritual.playing(focus)) {
-            float brace=Math.max(LeapClient.brace(focus,delta),LeapClient.chase(focus,delta));
-            float shake=LeapClient.shake(focus,delta);
-            if (brace<=0 && shake==0) return;
-            if (brace>0 && !third) {
-                thirdPerson=true;
-                setRotation(camera.getYaw()+brace*12,camera.getPitch()*(1-0.58f*brace)+brace*8+shake);
-                Vec3d at=focus.getLerpedPos(delta).add(0,focus.getStandingEyeHeight()-0.72*brace,0);
-                setPos(at.x,at.y,at.z);
-                moveBy(-clipToSpace(0.15f+3.85f*Ritual.ease(brace*1.6f)),0,0);
-            } else setRotation(camera.getYaw(),camera.getPitch()+shake);
-            return;
-        }
         float t = Ritual.time(delta);
         float mix = Ritual.ease(t/12) * Ritual.ease((Ritual.duration()-t)/10);
         float yaw = MathHelper.lerpAngleDegrees(mix, camera.getYaw(), Ritual.facing - Ritual.side * (Ritual.conquering ? 9f : 106f));
