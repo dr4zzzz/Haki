@@ -8,7 +8,7 @@ import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.*;
 import net.minecraft.network.packet.CustomPayload;
-import net.minecraft.particle.ParticleTypes;
+import net.minecraft.particle.*;
 import net.minecraft.registry.*;
 import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -140,8 +140,16 @@ public final class Conqueror {
             mob.setVelocity(Vec3d.ZERO);
             mob.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS,100,0,false,false,true));
             double x=mob.getX(), y=mob.getBodyY(0.55), z=mob.getZ();
-            send(world,c,new Cue(~w.player.getId(),x,y,z));
-            float level = w.hits==0 ? 1.35f : w.hits<3 ? 1f : w.hits<5 ? 0.65f : 0.36f;
+            double floor = mob.getY();
+            send(world,c,new Cue(~w.player.getId(),x,floor,z));
+            var ground = world.getBlockState(BlockPos.ofFloored(x,floor-0.08,z));
+            if (!ground.isAir() && ground.getFluidState().isEmpty()) {
+                world.spawnParticles(new BlockStateParticleEffect(ParticleTypes.BLOCK,ground),
+                        x,floor+0.12,z,22,0.46,0.09,0.46,0.18);
+            }
+            // Use normal hurt feedback without spawning a real lightning entity or setting fires.
+            mob.damage(world.getDamageSources().indirectMagic(w.player,w.player),4.0f);
+            float level = w.hits==0 ? 1.55f : w.hits<3 ? 1.12f : w.hits<5 ? 0.80f : 0.46f;
             world.playSound(null,x,y,z,STRIKE,SoundCategory.PLAYERS,level,pitch(w.hits));
             world.spawnParticles(ParticleTypes.CRIT,x,y,z,10,0.24,0.3,0.24,0.28);
             w.due=tick+interval(w.hits++);

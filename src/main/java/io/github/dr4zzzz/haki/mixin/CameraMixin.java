@@ -33,6 +33,11 @@ abstract class CameraMixin {
             Vec3d shoulder = Vec3d.fromPolar(0,Ritual.facing+90).multiply(0.48*mix*Ritual.side);
             target = target.add(shoulder);
         }
+        if (Ritual.conquering) {
+            float kick = io.github.dr4zzzz.haki.Dominion.kick(focus.getId(),delta);
+            target = target.add(0,0.066*mix*kick,0);
+            pitch += 0.48f*mix*kick;
+        }
         thirdPerson = true;
         setRotation(yaw, pitch);
         setPos(target.x, target.y, target.z);
