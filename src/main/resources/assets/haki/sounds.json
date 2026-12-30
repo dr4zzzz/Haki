@@ -1,0 +1,12 @@
+{
+  "impact": {
+    "subtitle": "subtitles.haki.impact",
+    "sounds": [
+      {
+        "name": "haki:impact",
+        "pitch": 0.91,
+        "volume": 0.95
+      }
+    ]
+  }
+}

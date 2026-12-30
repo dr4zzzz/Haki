@@ -21,6 +21,7 @@ final class Armament {
     }
 
     static void init() {
+        SwordImpact.init();
         PayloadTypeRegistry.playS2C().register(State.ID, State.CODEC);
         EntityTrackingEvents.START_TRACKING.register((entity, viewer) -> {
             if (entity instanceof ServerPlayerEntity user && ends.containsKey(user))
@@ -40,6 +41,8 @@ final class Armament {
             return false;
         }));
     }
+
+    static boolean active(ServerPlayerEntity user) { return ends.containsKey(user); }
 
     static void start(ServerPlayerEntity user, int duration) {
         ends.put(user, user.getServer().getTicks() + duration);
