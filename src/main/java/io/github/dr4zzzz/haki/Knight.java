@@ -1,6 +1,7 @@
 package io.github.dr4zzzz.haki;
 
 import java.util.*;
+import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.model.*;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -34,26 +35,54 @@ public final class Knight {
     }
 
     private static void skin(ModelPart part, AbstractClientPlayerEntity player, MatrixStack m,
-                             VertexConsumerProvider buffers, int light) {
+                             VertexConsumerProvider buffers, int light, boolean silhouette) {
+        if (silhouette) {
+            part.render(m,buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE)),
+                    LightmapTextureManager.MAX_LIGHT_COORDINATE,OverlayTexture.DEFAULT_UV,0xff090609);
+            return;
+        }
         part.render(m,buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(player.getSkinTextures().texture())),
                 light,OverlayTexture.DEFAULT_UV);
     }
 
     public static void draw(AbstractClientPlayerEntity player, float t, MatrixStack m,
                             VertexConsumerProvider buffers, int light) {
-        float bend = Ritual.ease(t/14) * Ritual.ease((49-t)/9);
+        pose(player,t,m,buffers,light,false);
+    }
+
+    // Reuse the posed mesh so the impact frame follows handedness and skin width.
+    static void impact(DrawContext draw, AbstractClientPlayerEntity player, float t) {
+        int w = draw.getScaledWindowWidth(), h = draw.getScaledWindowHeight();
+        draw.fill(0,0,w,h,0xffe3d9cf);
+        draw.draw();
+        MatrixStack m = draw.getMatrices();
+        m.push();
+        float scale = Math.min(h*0.51f,w*0.46f);
+        m.translate(w*0.5f + Ritual.side*scale*0.16f, h*0.13f, 180);
+        m.scale(scale,scale,scale);
+        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(Ritual.side*74));
+        pose(player,t,m,draw.getVertexConsumers(),LightmapTextureManager.MAX_LIGHT_COORDINATE,true);
+        draw.draw();
+        m.pop();
+    }
+
+    private static void pose(AbstractClientPlayerEntity player, float t, MatrixStack m,
+                             VertexConsumerProvider buffers, int light, boolean silhouette) {
+        float bend = Ritual.ease(t/14) * Ritual.ease((Ritual.END-3-t)/9);
         float hip = 12+6*bend, lean = 0.21f*bend;
         float neck = hip-12*MathHelper.cos(lean), z = -12*MathHelper.sin(lean);
         boolean slim = player.getSkinTextures().model() == SkinTextures.Model.SLIM;
         m.push();
+        if (!silhouette) {
         m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180-Ritual.facing));
         m.scale(-0.9375f,-0.9375f,0.9375f);
         m.translate(0,-1.5,0);
-        skin(place(box("body",16,16,-4,0,-2,8,12,4,0),0,neck,z,lean),player,m,buffers,light);
-        skin(place(box("coat",16,32,-4,0,-2,8,12,4,0.25f),0,neck,z,lean),player,m,buffers,light);
+        }
+        skin(place(box("body",16,16,-4,0,-2,8,12,4,0),0,neck,z,lean),player,m,buffers,light,silhouette);
+        skin(place(box("coat",16,32,-4,0,-2,8,12,4,0.25f),0,neck,z,lean),player,m,buffers,light,silhouette);
         float bow = bend*0.48f;
-        skin(place(box("head",0,0,-4,-8,-4,8,8,8,0),0,neck,z,bow),player,m,buffers,light);
-        skin(place(box("hat",32,0,-4,-8,-4,8,8,8,0.5f),0,neck,z,bow),player,m,buffers,light);
+        skin(place(box("head",0,0,-4,-8,-4,8,8,8,0),0,neck,z,bow),player,m,buffers,light,silhouette);
+        skin(place(box("hat",32,0,-4,-8,-4,8,8,8,0.5f),0,neck,z,bow),player,m,buffers,light,silhouette);
 
         for (int sign : new int[]{-1,1}) {
             boolean left = sign == 1, sword = sign == -Ritual.side;
@@ -67,8 +96,8 @@ public final class Knight {
                 int v = left ? 48 : 16+16*layer;
                 float pad = layer*0.23f;
                 String id = sign+"leg"+layer;
-                skin(place(box(id+"a",u,v,-2,0,-2,4,6,4,pad),sign*2,hip,0,thigh),player,m,buffers,light);
-                skin(place(box(id+"b",u,v+6,-2,0,-2,4,6,4,pad),sign*2,knee,kz,shin),player,m,buffers,light);
+                skin(place(box(id+"a",u,v,-2,0,-2,4,6,4,pad),sign*2,hip,0,thigh),player,m,buffers,light,silhouette);
+                skin(place(box(id+"b",u,v+6,-2,0,-2,4,6,4,pad),sign*2,knee,kz,shin),player,m,buffers,light,silhouette);
             }
             int w = slim ? 3 : 4;
             float ax = sign*5, ay = neck+(slim ? 2.5f : 2);
@@ -76,46 +105,86 @@ public final class Knight {
             float offset = left ? -1 : 1-w;
             String id = sign+"arm"+w;
             ModelPart arm = place(box(id,left?32:40,left?48:16,offset,-2,-2,w,12,4,0),ax,ay,z,pitch);
-            skin(arm,player,m,buffers,light);
+            skin(arm,player,m,buffers,light,silhouette);
             skin(place(box(id+"s",left?48:40,left?48:32,offset,-2,-2,w,12,4,0.25f),
-                    ax,ay,z,pitch),player,m,buffers,light);
-            float progress = (t-(sword ? 25 : 29))/11f;
-            if (progress >= 0) Coating.paint(arm,left,slim,true,m,buffers,light,
-                    (int)t,Math.min(15,(int)(progress*16)));
+                    ax,ay,z,pitch),player,m,buffers,light,silhouette);
+            float progress = (t-(sword ? 35 : 37))/(sword ? 19 : 18);
+            if (!silhouette && progress >= 0) {
+                Coating.paint(arm,left,slim,true,m,buffers,light,(int)t,
+                        Math.min(15,(int)(progress*15)));
+                m.push();
+                arm.rotate(m);
+                m.translate(sign*(slim ? 0.5f : 1f)/16,0,0);
+                current(m,buffers,progress,10,12,slim?2.05f:2.55f,2.55f,sign*7);
+                m.pop();
+            }
             if (sword) {
                 float gripY = ay+8.7f*MathHelper.cos(pitch);
                 float gripZ = z+8.7f*MathHelper.sin(pitch);
-                blade(player,m,buffers,light,sign*(slim?5.5f:6),gripY,gripZ,bend,t);
+                blade(player,m,buffers,light,sign*(slim?5.5f:6),gripY,gripZ,bend,t,silhouette);
             }
         }
         m.pop();
     }
 
     private static void blade(AbstractClientPlayerEntity player, MatrixStack m, VertexConsumerProvider buffers,
-                              int light,float x,float y,float z,float bend,float t) {
+                              int light,float x,float y,float z,float bend,float t,boolean silhouette) {
         m.push();
         m.translate(x/16,y/16,z/16);
         m.multiply(RotationAxis.POSITIVE_X.rotation(-1.24f*(1-bend)));
         m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(90));
         float scale = MathHelper.lerp(bend,1f,(24-y)/16.25f);
         m.scale(scale,scale,scale);
+        if (silhouette) {
+            var ink = buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
+            box("blackBlade",0,0,-1.15f,2,-0.6f,2,14,1,0.15f)
+                    .render(m,ink,light,OverlayTexture.DEFAULT_UV,0xff090609);
+            box("blackGuard",0,0,-3.5f,2,-0.6f,7,1,1,0.15f)
+                    .render(m,ink,light,OverlayTexture.DEFAULT_UV,0xff090609);
+            box("blackHilt",0,0,-0.5f,-4,-0.6f,1,6,1,0.15f)
+                    .render(m,ink,light,OverlayTexture.DEFAULT_UV,0xff090609);
+            m.pop();
+            return;
+        }
         m.push();
         m.translate(0,5.65/16,0);
         m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45));
         MinecraftClient.getInstance().getItemRenderer().renderItem(player.getMainHandStack(),
                 ModelTransformationMode.NONE,light,OverlayTexture.DEFAULT_UV,m,buffers,player.getWorld(),0);
         m.pop();
-        float amount = Ritual.ease((t-13)/12)*Ritual.ease((48-t)/7);
-        if (amount > 0) {
-            var vertices = buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
-            int count = Math.min(16,(int)Math.ceil(16*amount));
-            for (int i=0; i<count; i++) {
-                int width = i==0 ? 1 : i==1 || i>=13 ? 2 : 3;
-                var segment = box("edge"+width,0,0,-width/2f,0,-0.6f,width,1,1,0.14f);
-                place(segment,0,15-i,0,0).render(m,vertices,light,OverlayTexture.DEFAULT_UV,
-                        i==count-1 && count<16 ? 0xff660914 : 0xff09090c);
-            }
-        }
+        current(m,buffers,(t-13)/22f,16,16,1.8f,1.1f,0);
         m.pop();
+    }
+
+    // A wave made of individually moving cubes in blade or arm coordinates.
+    // The leading sparks are crimson, the trailing particles cool to charcoal.
+    private static void current(MatrixStack m, VertexConsumerProvider buffers, float progress,
+                                float bottom,float length,float rx,float rz,int seed) {
+        if (progress < 0 || progress > 1.32f) return;
+        var out = buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
+        ModelPart mote = box("mote",0,0,-0.5f,-0.5f,-0.5f,1,1,1,0);
+        for (int i=0;i<42;i++) {
+            float phase = (i*0.618034f + progress*1.8f) % 1;
+            float trail = phase*0.30f;
+            float u = progress-trail;
+            if (u < 0 || u > 1) continue;
+            float angle = i*2.39996f + seed + u*4.2f;
+            float spread = 0.2f + 0.75f*phase;
+            float x = MathHelper.cos(angle)*(rx+spread);
+            float z = MathHelper.sin(angle)*(rz+spread);
+            float y = bottom-length*u;
+            float size = (0.33f+0.11f*(i%5))*MathHelper.sin(phase*3.14159f);
+            size *= Ritual.ease((1-u)*12);
+            if (size < 0.04f) continue;
+            float heat = (1-phase)*(1-phase);
+            int red = 12 + (int)(225*heat);
+            int color = 0xff000000 | (red<<16) | ((6+(int)(13*heat))<<8) | (10+(int)(22*heat));
+            m.push();
+            m.translate(x/16,y/16,z/16);
+            m.multiply(RotationAxis.POSITIVE_Z.rotation(angle+phase));
+            m.scale(size,size*1.4f,size);
+            mote.render(m,out,LightmapTextureManager.MAX_LIGHT_COORDINATE,OverlayTexture.DEFAULT_UV,color);
+            m.pop();
+        }
     }
 }

@@ -18,6 +18,9 @@ public final class Ritual {
     private static ClientPlayerEntity actor;
     private static Vec3d origin;
     private static int start;
+    static final int IMPACT = 55;
+    public static final int END = 69;
+    static boolean flash = true;
     private static boolean enabled = true;
     public static float facing;
     public static int side;
@@ -29,10 +32,11 @@ public final class Ritual {
 
     static void init() {
         var activate = key("activate", GLFW.GLFW_KEY_H);
+        var impact = key("flash", GLFW.GLFW_KEY_UNKNOWN);
         var toggle = key("scene", GLFW.GLFW_KEY_K);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             var p = client.player;
-            if (actor != null && (p != actor || p.age-start >= 52 || !eligible(p)
+            if (actor != null && (p != actor || p.age-start >= END || !eligible(p)
                     || !Coating.active(p) || p.squaredDistanceTo(origin) > 0.025
                     || client.options.attackKey.isPressed() || client.options.useKey.isPressed()
                     || p.hurtTime > 0 || client.currentScreen != null)) actor = null;
@@ -42,8 +46,12 @@ public final class Ritual {
                 actor = null;
                 p.sendMessage(Text.literal("Armament animation " + (enabled ? "on" : "off")), true);
             }
+            while (impact.wasPressed()) {
+                flash = !flash;
+                p.sendMessage(Text.literal("Armament impact flash " + (flash ? "on" : "off")), true);
+            }
             while (activate.wasPressed()) {
-                if (actor != null) actor = null;
+                if (actor != null && !KnotItem.training(p)) actor = null;
                 else if (ClientPlayNetworking.canSend(Armament.Activate.ID))
                     ClientPlayNetworking.send(new Armament.Activate());
             }

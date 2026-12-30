@@ -25,6 +25,8 @@ public final class Haki implements ModInitializer {
             .codec(Codec.intRange(0, MAX)).packetCodec(PacketCodecs.VAR_INT).build();
     public static final Item KNOT = new KnotItem();
 
+    public static final Item TEST_KNOT = new KnotItem();
+
     record Pulse(int before, int after, double x, double y, double z) implements CustomPayload {
         static final Id<Pulse> ID = new Id<>(Identifier.of("haki", "pulse"));
         static final PacketCodec<RegistryByteBuf, Pulse> CODEC = PacketCodec.tuple(
@@ -35,7 +37,7 @@ public final class Haki implements ModInitializer {
     }
 
     static int charge(ItemStack stack) {
-        return stack.getOrDefault(CHARGE, 0);
+        return stack.isOf(TEST_KNOT) ? MAX : stack.getOrDefault(CHARGE, 0);
     }
 
     static void setCharge(ItemStack stack, int amount) {
@@ -55,6 +57,7 @@ public final class Haki implements ModInitializer {
     public void onInitialize() {
         Registry.register(Registries.DATA_COMPONENT_TYPE, Identifier.of("haki", "willpower"), CHARGE);
         Registry.register(Registries.ITEM, Identifier.of("haki", "knot"), KNOT);
+        Registry.register(Registries.ITEM, Identifier.of("haki", "test_knot"), TEST_KNOT);
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.INGREDIENTS)
                 .register(entries -> entries.add(KNOT));
         Armament.init();

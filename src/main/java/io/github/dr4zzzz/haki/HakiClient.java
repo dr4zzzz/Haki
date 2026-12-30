@@ -44,7 +44,16 @@ public final class HakiClient implements ClientModInitializer {
                 }
             }));
         ClientTickEvents.END_CLIENT_TICK.register(this::update);
-        HudRenderCallback.EVENT.register((draw, counter) -> render(draw));
+        HudRenderCallback.EVENT.register((draw, counter) -> {
+            var p = MinecraftClient.getInstance().player;
+            if (Ritual.playing(p)) {
+                float t = Ritual.time(counter.getTickDelta(false));
+                if (Ritual.flash && t >= Ritual.IMPACT && t < Ritual.IMPACT + 1)
+                    Knight.impact(draw, p, t);
+                return;
+            }
+            render(draw);
+        });
     }
 
     private void resetWorld(ClientWorld current) {

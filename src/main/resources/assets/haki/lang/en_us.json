@@ -11,5 +11,8 @@
   "key.haki.scene": "Toggle sword kneeling animation",
   "category.haki": "Haki",
   "haki.empty": "You need a fully charged knot",
-  "haki.busy": "Armament is already active"
+  "haki.busy": "Armament is already active",
+  "item.haki.test_knot": "Training Knot",
+  "haki.practice": "Always full • No cooldown • Repeat to restart",
+  "key.haki.flash": "Toggle Armament impact flash"
 }
