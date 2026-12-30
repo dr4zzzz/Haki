@@ -14,7 +14,7 @@ final class Dominion {
     private static final Identifier WHITE = Identifier.of("haki","textures/entity/fleck.png");
     private static final List<Effect> events = new ArrayList<>();
     private static int clock;
-    private record Effect(ClientWorld world,int id,Vec3d pos,int born,int seed) {}
+    private record Effect(ClientWorld world,int id,Vec3d pos,int born,int seed,int end) {}
 
     static void init() {
         ClientPlayNetworking.registerGlobalReceiver(Conqueror.Cue.ID,(cue,ctx) ->
@@ -25,13 +25,21 @@ final class Dominion {
                     events.removeIf(e -> e.id == cue.id());
                     if (mc.player.getId() == cue.id()) Ritual.begin(mc.player,true);
                 }
+                if (cue.id() < 0) {
+                    // Keep the dome visible until the last strike has faded.
+                    for (int i=0;i<events.size();i++) {
+                        Effect e=events.get(i);
+                        if (e.id==~cue.id()) events.set(i,new Effect(e.world,e.id,e.pos,e.born,e.seed,
+                                Math.max(e.end,clock+24)));
+                    }
+                }
                 Vec3d pos = new Vec3d(cue.x(),cue.y(),cue.z());
                 if (events.size() >= 256) events.removeIf(e -> e.id < 0 && clock-e.born > 4);
-                events.add(new Effect(mc.world,cue.id(),pos,clock,pos.hashCode() ^ clock));
+                events.add(new Effect(mc.world,cue.id(),pos,clock,pos.hashCode() ^ clock,clock+(cue.id()<0?12:61)));
             }));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (!client.isPaused()) clock++;
-            events.removeIf(e -> e.world != client.world || clock-e.born >= (e.id<0 ? 12 : 61));
+            events.removeIf(e -> e.world != client.world || clock >= e.end);
         });
         WorldRenderEvents.AFTER_ENTITIES.register(ctx -> {
             if (events.isEmpty() || ctx.matrixStack()==null || ctx.consumers()==null) return;
@@ -44,7 +52,7 @@ final class Dominion {
             }
             var glass = ctx.consumers().getBuffer(RenderLayer.getEntityTranslucent(WHITE));
             for (var e:events) if (e.world == ctx.world() && e.id>=0) {
-                dome(entry,glass,e.pos.subtract(camera),clock-e.born+dt);
+                dome(entry,glass,e.pos.subtract(camera),clock-e.born+dt,e.end-e.born);
             }
         });
     }
@@ -58,10 +66,10 @@ final class Dominion {
         point(m,out,a,color); point(m,out,b,color); point(m,out,c,color); point(m,out,d,color);
     }
 
-    private static void dome(MatrixStack.Entry m,VertexConsumer out,Vec3d center,float t) {
-        if (t < 13 || t>=61) return;
+    private static void dome(MatrixStack.Entry m,VertexConsumer out,Vec3d center,float t,int end) {
+        if (t < 13 || t>=end) return;
         double r = Conqueror.RADIUS * Ritual.ease((t-13)/(Conqueror.RELEASE-13));
-        float fade = Ritual.ease((61-t)/13);
+        float fade = Ritual.ease((end-t)/13);
         int opacity = (int)((115+65*Math.max(0,1-Math.abs(t-Conqueror.RELEASE)/5))*fade);
         if (opacity < 2 || r < 0.12) return;
         Vec3d pivot = center.add(0,0.13,0);
