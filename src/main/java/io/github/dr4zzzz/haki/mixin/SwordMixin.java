@@ -26,7 +26,7 @@ abstract class SwordMixin {
         matrices.push();
         original.getTransformation().getTransformation(mode).apply(left, matrices);
         int elapsed=Coating.elapsed(entity);
-        if (Blade.draw(original,matrices,buffers,light,elapsed/22f,elapsed)) ci.cancel();
+        if (Blade.draw(original,matrices,buffers,light,elapsed/22f,elapsed,stack.hasGlint())) ci.cancel();
         matrices.pop();
     }
 }

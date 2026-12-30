@@ -7,7 +7,8 @@ import net.fabricmc.fabric.api.client.rendering.v1.*;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.*;
+import net.minecraft.particle.*;
+import org.joml.Vector3f;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.item.ItemStack;
 import net.minecraft.sound.SoundEvents;
@@ -53,6 +54,7 @@ final class HakiHud {
             if (!practice && Coating.active(p) && armTicks>0) armTicks--;
             if (age>=0) {
                 age++;
+                awaken(mc);
                 if (age==25) {
                     p.playSound(SoundEvents.ENTITY_PLAYER_LEVELUP,0.48f,1.18f);
                     p.sendMessage(Text.literal(practice ? "Training preview  •  " : "Haki awakened  •  ")
@@ -62,31 +64,43 @@ final class HakiHud {
             }
             if (age<0 || age>=24) fill+=((practice ? Haki.MAX : charge)-fill)*0.32f;
         });
-        WorldRenderEvents.AFTER_ENTITIES.register(HakiHud::awaken);
         HudRenderCallback.EVENT.register((d,ticks) -> render(d,ticks.getTickDelta(false)));
     }
 
-    // Two staggered spirals of faceted motes settle into the player's chest.
-    private static void awaken(WorldRenderContext ctx) {
-        var p=MinecraftClient.getInstance().player;
-        if (age<0 || age>30 || p==null || ctx.matrixStack()==null || ctx.consumers()==null) return;
-        float delta=ctx.tickCounter().getTickDelta(false);
-        var origin=p.getLerpedPos(delta).subtract(ctx.camera().getPos());
-        var m=ctx.matrixStack();
-        var out=ctx.consumers().getBuffer(RenderLayer.getEntityCutoutNoCull(Coating.FLECK));
-        for (int i=0;i<28;i++) {
-            float t=(age+delta-i%7)/24;
-            if (t<=0 || t>=1) continue;
-            double a=i*2.4+t*5.6,r=1.05*(1-Ritual.ease(t))+0.14;
-            float w=1.28f*MathHelper.sin(t*3.141593f);
-            m.push();
-            m.translate(origin.x+r*Math.cos(a),origin.y+0.16+t*1.15+0.55*Math.sin(t*3.14),
-                    origin.z+r*Math.sin(a));
-            m.multiply(RotationAxis.POSITIVE_Y.rotation((float)a));
-            m.multiply(RotationAxis.POSITIVE_Z.rotation(t*5));
-            Coating.block(m,out,0,0,0,w,w,w,LightmapTextureManager.MAX_LIGHT_COORDINATE,
-                    i%3==0 ? 0xffffdfa0 : i%3==1 ? 0xffbf1831 : 0xff25111b);
-            m.pop();
+    private static final DustColorTransitionParticleEffect EMBER=new DustColorTransitionParticleEffect(
+            new Vector3f(0.92f,0.055f,0.10f),new Vector3f(0.24f,0.015f,0.05f),0.68f);
+
+    // Emit once per game tick. Vanilla owns movement, fading and particle settings.
+    private static void awaken(MinecraftClient mc) {
+        var p=mc.player;
+        var world=mc.world;
+        if (p==null || world==null || age>25) return;
+        boolean first=mc.options.getPerspective().isFirstPerson();
+        Vec3d forward=p.getRotationVec(1);
+        Vec3d right=Vec3d.fromPolar(0,p.getYaw()+90);
+        Vec3d up=right.crossProduct(forward).normalize();
+        Vec3d centre=first ? p.getEyePos().add(forward.multiply(1.4)).add(up.multiply(-0.1))
+                : p.getPos().add(0,1.05,0);
+        if (age<=22) {
+            float t=age/22f;
+            double radius=(first ? 0.62 : 1.14)*(1-0.84*Ritual.ease(t));
+            for (int i=0;i<2;i++) {
+                double a=t*6.6+i*Math.PI;
+                Vec3d offset=first ? right.multiply(radius*Math.cos(a)).add(up.multiply(radius*Math.sin(a)))
+                        : new Vec3d(radius*Math.cos(a),1.25*t-0.65,radius*Math.sin(a));
+                Vec3d point=centre.add(offset);
+                world.addParticle(EMBER,point.x,point.y,point.z,-offset.x*0.04,0.006,-offset.z*0.04);
+                if ((age+i)%3==0)
+                    world.addParticle(ParticleTypes.ENCHANT,centre.x,centre.y,centre.z,offset.x,offset.y,offset.z);
+            }
+        }
+        if (age==24) {
+            for (int i=0;i<16;i++) {
+                double a=i*Math.PI/8;
+                Vec3d v=right.multiply(Math.cos(a)).add(up.multiply(Math.sin(a))).multiply(i%2==0 ? 0.065 : 0.035);
+                world.addParticle(i%4==0 ? ParticleTypes.END_ROD : ParticleTypes.WAX_ON,
+                        centre.x,centre.y,centre.z,v.x,v.y,v.z);
+            }
         }
     }
 

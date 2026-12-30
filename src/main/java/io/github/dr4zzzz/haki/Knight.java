@@ -151,7 +151,7 @@ public final class Knight {
         float age=conquer ? Coating.elapsed(player) : t;
         float progress=conquer ? age/22f : (t-13)/22f;
         if (!Coating.active(player) || !held.isIn(net.minecraft.registry.tag.ItemTags.SWORDS)
-                || !Blade.draw(items.getModel(held,player.getWorld(),player,0),m,buffers,light,progress,age))
+                || !Blade.draw(items.getModel(held,player.getWorld(),player,0),m,buffers,light,progress,age,held.hasGlint()))
             items.renderItem(held,ModelTransformationMode.NONE,light,OverlayTexture.DEFAULT_UV,m,buffers,player.getWorld(),0);
         m.pop();
         if (!conquer) current(m,buffers,(t-13)/22f,15.7f,3.3f,1.15f,0.7f,0);
