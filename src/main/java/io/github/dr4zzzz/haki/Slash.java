@@ -1,71 +1,95 @@
 package io.github.dr4zzzz.haki;
 
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.registry.tag.ItemTags;
-import net.minecraft.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.*;
+import net.minecraft.client.model.*;
+import net.minecraft.client.render.*;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3d;
 
 final class Slash {
-    private static ClientPlayerEntity owner;
-    private static int start;
-    private static boolean right;
+    private static final Identifier WHITE = Identifier.of("haki", "textures/entity/fleck.png");
+    private static final ModelPart PIXEL = createPixel();
+    private static final List<Sweep> sweeps = new ArrayList<>();
+    private static int tick;
+
+    private static ModelPart createPixel() {
+        ModelData model = new ModelData();
+        model.getRoot().addChild("pixel", ModelPartBuilder.create().uv(0, 0)
+                .cuboid(-0.5f, -0.5f, -0.5f, 1, 1, 1), ModelTransform.NONE);
+        return TexturedModelData.of(model, 4, 4).createModel().getChild("pixel");
+    }
+
+    private record Sweep(ClientWorld world, int born, Vec3d center, Vec3d forward,
+                         Vec3d tangent, Vec3d normal, double radius) {}
 
     static void init() {
-        // Predict the arc locally. Damage, contact particles and sound remain server-side.
-        AttackEntityCallback.EVENT.register((player, world, hand, target, hit) -> {
-            if (world.isClient() && player instanceof ClientPlayerEntity local
-                    && hand == Hand.MAIN_HAND && !local.isSpectator() && Coating.active(local)
-                    && local.getMainHandStack().isIn(ItemTags.SWORDS)
-                    && MinecraftClient.getInstance().options.getPerspective().isFirstPerson()) {
-                owner = local;
-                start = local.age;
-                right = local.getMainArm() == Arm.RIGHT;
-            }
-            return ActionResult.PASS;
+        ClientPlayNetworking.registerGlobalReceiver(SwordImpact.Arc.ID, (arc, ctx) ->
+            ctx.client().execute(() -> {
+                ClientWorld world = ctx.client().world;
+                if (world == null) return;
+                Vec3d delta = arc.contact().subtract(arc.origin());
+                if (delta.lengthSquared() < 0.01) return;
+                Vec3d forward = delta.normalize();
+                Vec3d side = forward.crossProduct(new Vec3d(0, 1, 0));
+                if (side.lengthSquared() < 0.001) side = new Vec3d(1, 0, 0);
+                side = side.normalize().multiply(arc.right() ? 1 : -1);
+                Vec3d up = side.crossProduct(forward).multiply(arc.right() ? 1 : -1);
+                Vec3d tangent = side.add(up.multiply(0.39)).normalize();
+                if (sweeps.size() >= 16) sweeps.remove(0);
+                sweeps.add(new Sweep(world, tick, arc.contact(), forward, tangent,
+                        tangent.crossProduct(forward), Math.min(1.15, delta.length() * 0.56)));
+            }));
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (!client.isPaused()) tick++;
+            sweeps.removeIf(s -> s.world() != client.world || tick - s.born() >= 6);
         });
-        HudRenderCallback.EVENT.register((draw, counter) -> {
-            if (owner == null) return;
-            var client = MinecraftClient.getInstance();
-            if (client.player != owner || owner.age - start >= 5 || !Coating.active(owner)
-                    || !client.options.getPerspective().isFirstPerson()) {
-                owner = null;
-                return;
+        WorldRenderEvents.AFTER_ENTITIES.register(ctx -> {
+            if (sweeps.isEmpty() || ctx.consumers() == null || ctx.matrixStack() == null) return;
+            var matrices = ctx.matrixStack();
+            var buffer = ctx.consumers().getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
+            Vec3d camera = ctx.camera().getPos();
+            for (Sweep sweep : sweeps) {
+                if (sweep.world() != ctx.world()) continue;
+                float t = (tick - sweep.born() + ctx.tickCounter().getTickDelta(false)) / 6f;
+                render(sweep, t, camera, matrices, buffer);
             }
-            if (client.currentScreen == null)
-                drawArc(draw, (owner.age - start + counter.getTickDelta(false)) / 5f);
         });
     }
 
-    private static void drawArc(DrawContext d, float t) {
-        if (t < 0 || t >= 1) return;
-        int cx = d.getScaledWindowWidth()/2, cy = d.getScaledWindowHeight()/2;
-        float radius = Math.min(cx * 0.88f, cy * 1.38f);
-        float head = Math.min(1f, 0.24f + 1.7f*t);
-        float tail = Math.max(0f, (t-0.11f)/0.89f);
-        int opacity = (int)(236 * Math.min(1f, (1f-t)*2.25f));
-        if (opacity < 5) return;
-        // A tapered band of square-edged segments crossing the aim point.
-        for (int i=0; i<104; i++) {
-            float u = (i+0.5f)/104f;
+    private static void render(Sweep s, float t, Vec3d camera, MatrixStack m, VertexConsumer out) {
+        // The curve stays in the plane of the strike even if the camera moves.
+        Vec3d center = s.center().subtract(camera);
+        double head = Math.min(1, 0.31 + 1.55*t);
+        double tail = Math.max(0, (t - 0.16)/0.84);
+        if (tail >= head) return;
+        for (int i = 0; i < 48; i++) {
+            double u = (i + 0.5) / 48;
             if (u < tail || u > head) continue;
-            float s = 1-2*u;
-            float taper = (float)Math.sin(Math.PI*(u-tail)/(head-tail));
-            int x = Math.round(cx + (right ? 1 : -1)*s*radius);
-            int y = Math.round(cy + radius*(0.29f*s + 0.19f*s*s + 0.12f*(0.29f-t)));
-            int h = Math.max(1, Math.round(radius*0.031f*taper));
-            int w = Math.max(1, (int)Math.ceil(radius/104));
-            int red = (opacity << 24) | 0xb41023;
-            int black = (opacity << 24) | 0x09070c;
-            d.fill(x-w,y-h,x+w,y+h,black);
-            if (taper > 0.34f && i%19 != 0)
-                d.fill(x-w,y-h-1,x+w,y-h,red);
-            if (i%7 == 0 && taper > 0.42f) {
-                int gap = h+3+(i*13)%9;
-                d.fill(x-w,y+gap,x+w,y+gap+w,i%3 == 0 ? red : black);
-            }
+            double x = 1 - 2*u;
+            double taper = Math.sin(Math.PI*(u-tail)/(head-tail));
+            double size = s.radius() * (0.044 + 0.078*taper*(1-t));
+            Vec3d at = center.add(s.tangent().multiply(x*s.radius()))
+                    .add(s.forward().multiply(s.radius()*(0.15*t - 0.045 - 0.49*x*x)));
+            pixel(m, out, at, size, 0xff0b080e);
+            if (taper > 0.32 && i%13 != 0)
+                pixel(m, out, at.add(s.normal().multiply(size*0.62)), size*0.42, 0xffae1024);
+            if (i%6 == 1 && taper > 0.45)
+                pixel(m, out, at.subtract(s.normal().multiply(size*(1.2 + 3*t))), size*0.38, 0xff140b13);
         }
+    }
+
+    private static void pixel(MatrixStack m, VertexConsumer out, Vec3d pos, double size, int color) {
+        float scale = (float)(size * 16);
+        m.push();
+        m.translate(pos.x, pos.y, pos.z);
+        m.scale(scale, scale, scale);
+        PIXEL.render(m, out, LightmapTextureManager.MAX_LIGHT_COORDINATE, OverlayTexture.DEFAULT_UV, color);
+        m.pop();
     }
 }
