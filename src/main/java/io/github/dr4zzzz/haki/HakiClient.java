@@ -96,7 +96,7 @@ public final class HakiClient implements ClientModInitializer {
         int y = d.getScaledWindowHeight() - Math.max(94, 77 + hearts + (p.hasVehicle() ? 22 : 0))
                 + Math.max(0, 5 - age);
         if (y < 2) return;
-        int ink = tint(0x171315, a), brass = tint(full ? 0xffdb77 : 0xbc8644, a);
+        int ink = tint(0x37170e, a), brass = tint(full ? 0xffdb77 : 0xbc8644, a);
         int light = tint(0xffe3a0, a);
         // Stepped corners, recessed track and a separate socket for the knot.
         d.fill(x+10,y+2,x+142,y+22,ink);
@@ -105,7 +105,7 @@ public final class HakiClient implements ClientModInitializer {
         d.fill(x+21,y+21,x+140,y+22,tint(0x745234,a));
         d.fill(x+2,y,x+22,y+24,brass);
         d.fill(x,y+2,x+24,y+22,brass);
-        d.fill(x+2,y+2,x+22,y+22,tint(0x352326,a));
+        d.fill(x+2,y+2,x+22,y+22,tint(0x572914,a));
         d.fill(x+3,y+1,x+12,y+2,light);
         if (a >= 128) d.drawItem(icon,x+4,y+4);
         Text label = active ? Text.translatable("haki.active") : full ? Text.translatable("haki.full")
@@ -115,8 +115,8 @@ public final class HakiClient implements ClientModInitializer {
         d.drawTextWithShadow(mc.textRenderer,number,x+138-mc.textRenderer.getWidth(number),y+5,light);
         int width = active ? 110 : (int)(1.1 * (last.before() +
                 (value-last.before()) * Math.min(1f,age/12f)));
-        d.fill(x+28,y+15,x+139,y+20,tint(0x503333,a));
-        d.fill(x+29,y+16,x+29+width,y+19,tint(full ? 0xffbd41 : 0xb32932,a));
+        d.fill(x+28,y+15,x+139,y+20,tint(0x26100b,a));
+        d.fill(x+29,y+16,x+29+width,y+19,tint(full ? 0xffbd41 : 0xc74720,a));
         d.fill(x+29,y+16,x+29+width,y+17,full ? light : tint(0xff6950,a));
         for (int i=1;i<10;i++) d.fill(x+28+i*11,y+16,x+29+i*11,y+19,ink);
         if (full && age >= 12 && age < 30) {

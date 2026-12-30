@@ -48,12 +48,14 @@ public final class Conqueror {
         final ServerPlayerEntity player;
         final ServerWorld world;
         final Vec3d center;
+        final float damage;
         int due, hits;
         Vec3d lastContact;
         int lastTarget;
         final Map<MobEntity,Integer> lastDamage = new IdentityHashMap<>();
         LinkedHashSet<MobEntity> targets;
-        Wave(ServerPlayerEntity player,ServerWorld world,Vec3d center,int due) {
+        Wave(ServerPlayerEntity player,ServerWorld world,Vec3d center,int due,float damage) {
+            this.damage=damage;
             this.player=player; this.world=world; this.center=center; this.due=due;
         }
     }
@@ -117,12 +119,18 @@ public final class Conqueror {
             return;
         }
         int tick = p.getServer().getTicks();
-        if (!KnotItem.training(p)) {
+        boolean training=KnotItem.training(p);
+        int stored=training ? Haki.MAX : Willpower.get(p);
+        if (!training) {
             if (cooldown.containsKey(p.getUuid())) {
                 p.sendMessage(Text.translatable("haki.wait"),true);
                 return;
             }
-            if (!Willpower.spend(p)) return;
+            if (stored<=0) {
+                p.sendMessage(Text.translatable(stored<0 ? "haki.locked" : "haki.no_power"),true);
+                return;
+            }
+            Willpower.set(p,0);
             cooldown.put(p.getUuid(),tick+KnotItem.DURATION);
             Willpower.sync(p,false);
         }
@@ -133,7 +141,10 @@ public final class Conqueror {
             p.setSprinting(false);
             locked.put(p,new Anchor(world,c,tick+ROOM_TICKS));
         }
-        pending.put(p.getUuid(),new Wave(p,world,c,tick+RELEASE));
+        // Snapshot at cast, so changing equipment mid-animation cannot alter a strike.
+        double attack=p.getAttributeValue(net.minecraft.entity.attribute.EntityAttributes.GENERIC_ATTACK_DAMAGE);
+        float damage=(float)(attack*stored/Haki.MAX);
+        pending.put(p.getUuid(),new Wave(p,world,c,tick+RELEASE,damage));
         send(world,c,new Cue(p.getId(),-1,c.x,c.y,c.z));
         world.playSound(null,c.x,c.y,c.z,SoundEvents.ENTITY_WARDEN_SONIC_CHARGE,
                 SoundCategory.PLAYERS,0.75f,1.36f);
@@ -200,7 +211,7 @@ public final class Conqueror {
             Integer previous=w.lastDamage.get(mob);
             boolean repeat=previous!=null && old>10 && old==20-(tick-previous);
             if (repeat) mob.timeUntilRegen=10;
-            if (mob.damage(world.getDamageSources().indirectMagic(w.player,w.player),4.0f))
+            if (mob.damage(world.getDamageSources().indirectMagic(w.player,w.player),w.damage))
                 w.lastDamage.put(mob,tick);
             else if (repeat) mob.timeUntilRegen=old;
         }

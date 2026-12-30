@@ -2,7 +2,7 @@
   "item.haki.knot": "Willpower Knot",
   "haki.charge": "Willpower %s / %s",
   "haki.ready": "Right-click to awaken Haki",
-  "haki.carry": "Carry it and defeat mobs to charge",
+  "haki.carry": "Deal damage to mobs to charge",
   "haki.full": "Use Knot to awaken",
   "haki.active": "Armament Haki",
   "haki.gain": "Willpower +%s",
@@ -10,7 +10,7 @@
   "key.haki.activate": "Activate Armament",
   "key.haki.scene": "Toggle Haki kneeling animation",
   "category.haki": "Haki",
-  "haki.empty": "Defeat mobs to refill your Haki",
+  "haki.empty": "Armament needs 100 Haki • Damage mobs to recharge",
   "haki.busy": "Armament is already active",
   "item.haki.test_knot": "Training Knot",
   "haki.practice": "Infinite Haki while carried • Use to preview awakening",
@@ -21,5 +21,6 @@
   "subtitles.haki.strike": "Conqueror’s thunder cracks",
   "key.haki.hud": "Toggle Haki HUD",
   "haki.locked": "Charge a Willpower Knot and right-click it to awaken Haki",
-  "haki.known": "You have already awakened Haki"
+  "haki.known": "You have already awakened Haki",
+  "haki.no_power": "Damage mobs to charge Conqueror’s Haki"
 }

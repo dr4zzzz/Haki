@@ -97,7 +97,7 @@ final class HakiHud {
             float t=age+dt, travel=Ritual.ease((t-12)/14);
             float scale=(1.4f+1.1f*Ritual.ease(t/8))*(1-0.72f*travel);
             m.push();
-            m.translate(MathHelper.lerp(travel,d.getScaledWindowWidth()*0.5f,22f),
+            m.translate(MathHelper.lerp(travel,d.getScaledWindowWidth()*0.5f,30f),
                     MathHelper.lerp(travel,d.getScaledWindowHeight()*0.52f,22f)-18*Math.sin(travel*Math.PI),0);
             m.multiply(RotationAxis.POSITIVE_Z.rotation((float)(0.25*Math.sin(t*0.31))));
             m.scale(scale,scale,1);
@@ -105,49 +105,79 @@ final class HakiHud {
             m.pop();
             return;
         }
-        var font=mc.textRenderer;
-        int x=8,y=8;
-        int value=practice ? 100 : charge;
-        int gold=0xffffd993, cream=0xfff6e6c9;
+        int value=practice ? Haki.MAX : charge;
         m.push();
+        m.translate(30,30,0);
         if (age>=26) m.translate(-12*(1-Ritual.ease((age+dt-26)/8)),0,0);
-        // A stepped dark plate with a brass rim, inset ten-part gauge and diamond seal.
-        d.fill(x+2,y,x+151,y+41,0xff79522e);
-        d.fill(x,y+2,x+153,y+39,0xff79522e);
-        d.fill(x+2,y+1,x+151,y+40,0xff171319);
-        d.fill(x+1,y+2,x+152,y+39,0xff171319);
-        d.fill(x+4,y+1,x+54,y+2,gold);
-        for (int i=-8;i<=8;i++) {
-            int w=8-Math.abs(i);
-            d.fill(x+14-w,y+14+i,x+15+w,y+15+i,gold);
-            if (w>1) d.fill(x+16-w,y+14+i,x+13+w,y+15+i,value==100 ? 0xffc42635 : 0xff602332);
-        }
-        d.fill(x+13,y+11,x+16,y+18,cream);
-        d.drawTextWithShadow(font,practice ? "HAKI  /  TEST" : "HAKI",x+28,y+5,gold);
-        String number=value+" / 100";
-        d.drawTextWithShadow(font,number,x+146-font.getWidth(number),y+5,cream);
-        int pixels=Math.round(MathHelper.clamp(fill,0,100)*1.2f);
-        for (int i=0;i<10;i++) {
-            int a=x+28+12*i, n=MathHelper.clamp(pixels-12*i,0,11);
-            d.fill(a,y+16,a+11,y+22,0xff422a31);
-            if (n>0) {
-                d.fill(a,y+16,a+n,y+22,value==100 ? 0xffca8a38 : 0xffad1833);
-                d.fill(a,y+16,a+n,y+18,value==100 ? gold : 0xfff45059);
-            }
-        }
-        d.fill(x+5,y+25,x+148,y+26,0xff483038);
         int left=Coating.active(p) ? KnotItem.DURATION-Coating.elapsed(p) : 0;
-        ability(d,Ritual.activate,"Armament",left,value,x+6,y+29);
-        ability(d,Ritual.conquer,"ROOM",practice ? 0 : recovery,value,x+88,y+29);
+        tab(d,Ritual.activate,"Armament",-16,124,left,value==100);
+        tab(d,Ritual.conquer,"Conqueror’s",1,136,practice ? 0 : recovery,value>0);
+        dial(d,value,fill);
         m.pop();
     }
 
-    private static void ability(DrawContext d,KeyBinding key,String label,int ticks,int charge,int x,int y) {
+    private static final int INK=0xff210e0a, BRASS=0xffbd7d32, GOLD=0xffffdc87;
+    // Stacked bands of dark wood with a recessed key and a bevel on the outer cap.
+    private static void tab(DrawContext d,KeyBinding key,String label,int y,int end,int ticks,boolean ready) {
         var font=MinecraftClient.getInstance().textRenderer;
+        int rim=ready ? BRASS : 0xff734529;
+        d.fill(10,y,end-3,y+16,INK);
+        d.fill(end-3,y+3,end,y+13,INK);
+        d.fill(12,y+1,end-4,y+15,rim);
+        d.fill(end-5,y+3,end-2,y+13,rim);
+        d.fill(14,y+2,end-5,y+14,0xff482013);
+        d.fill(14,y+2,end-5,y+4,0xff69361c);
+        d.fill(14,y+12,end-5,y+14,0xff32130e);
+        d.fill(23,y+1,40,y+2,ready ? GOLD : BRASS);
+        d.fill(22,y+2,38,y+14,0xff8d5527);
+        d.fill(23,y+3,37,y+13,0xff29100b);
         String k=font.trimToWidth(key.getBoundKeyLocalizedText().getString(),13);
-        d.fill(x,y-1,x+15,y+9,0xff49332a);
-        d.drawTextWithShadow(font,k,x+(15-font.getWidth(k))/2,y,0xffffd993);
-        String status=ticks>0 ? (label.equals("ROOM") ? "CD " : "On ")+((ticks+19)/20)+"s" : label;
-        d.drawTextWithShadow(font,status,x+18,y,ticks>0 ? 0xffffbb74 : charge==100 ? 0xfffff1d8 : 0xffb49b96);
+        d.drawTextWithShadow(font,k,30-font.getWidth(k)/2,y+4,GOLD);
+        String time=ticks>0 ? ((ticks+19)/20)+"s" : "";
+        int limit=end-48-(ticks>0 ? font.getWidth(time)+2 : 0);
+        d.drawTextWithShadow(font,font.trimToWidth(label,limit),41,y+4,
+                ticks>0 ? 0xffdea875 : ready ? 0xffffedb4 : 0xffbd977c);
+        if (ticks>0) d.drawTextWithShadow(font,time,end-7-font.getWidth(time),y+4,GOLD);
+        else d.fill(end-9,y+6,end-6,y+9,ready ? GOLD : 0xff81412b);
+    }
+
+    private static void disc(DrawContext d,int radius,int top,int bottom) {
+        for (int y=-radius;y<=radius;y++) {
+            int w=(int)Math.sqrt(radius*radius-y*y);
+            d.fill(-w,y,w+1,y+1,y<0 ? top : bottom);
+        }
+    }
+
+    // Twenty inset stones around an enamel lightning seal. Fill clockwise from twelve.
+    private static void dial(DrawContext d,int value,float smooth) {
+        var font=MinecraftClient.getInstance().textRenderer;
+        boolean full=value==Haki.MAX;
+        disc(d,22,INK,INK);
+        disc(d,21,0xffedbb60,0xff83441c);
+        disc(d,20,0xff9f6028,0xffc98b3a);
+        disc(d,19,0xff341612,0xff200c0a);
+        disc(d,15,0xff955522,0xffefb65e);
+        disc(d,14,INK,INK);
+        disc(d,13,full ? 0xff78221b : 0xff54271a,full ? 0xff4a1012 : 0xff36160f);
+        for (int i=0;i<20;i++) {
+            double a=i*Math.PI/10;
+            int x=(int)Math.round(17.5*Math.sin(a)),y=-(int)Math.round(17.5*Math.cos(a));
+            int n=MathHelper.clamp(Math.round(smooth-i*5),0,4);
+            d.fill(x-1,y-1,x+2,y+2,0xff713922);
+            if (n>0) {
+                d.fill(x-1,y+2-Math.min(n,3),x+2,y+2,full ? 0xfffaba45 : 0xffde4324);
+                d.fill(x-1,y-1,x+1,y,full ? 0xffffefae : 0xffffa555);
+            }
+        }
+        int metal=full ? 0xffffedac : 0xffe7ab56;
+        d.fill(0,-11,4,-9,metal);
+        d.fill(-2,-9,2,-7,metal);
+        d.fill(-4,-7,1,-5,metal);
+        d.fill(-5,-5,5,-4,metal);
+        d.fill(-1,-4,4,-2,metal);
+        d.fill(-2,-2,2,0,metal);
+        d.fill(-3,0,0,1,metal);
+        String amount=practice ? "MAX" : Integer.toString(value);
+        d.drawTextWithShadow(font,amount,-font.getWidth(amount)/2,3,0xffffedc0);
     }
 }

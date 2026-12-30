@@ -44,7 +44,7 @@ public final class Dominion {
         var weapon=held.isIn(net.minecraft.registry.tag.ItemTags.SWORDS) ? held.copy()
                 : new net.minecraft.item.ItemStack(net.minecraft.item.Items.IRON_SWORD);
         demo=new Preview(mc.world,mc.player.getPos(),mc.player.getYaw(),clock+100,loop,weapon);
-        mc.player.sendMessage(Text.literal("ROOM preview here in 5 seconds. Walk away to watch. /hakitest stop"),false);
+        mc.player.sendMessage(Text.literal("Conqueror’s preview here in 5 seconds. Walk away to watch. /hakitest stop"),false);
         return 1;
     }
 

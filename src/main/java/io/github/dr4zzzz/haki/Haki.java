@@ -2,7 +2,10 @@ package io.github.dr4zzzz.haki;
 
 import com.mojang.serialization.Codec;
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.entity.event.v1.ServerEntityCombatEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.damage.*;
+import java.util.*;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.component.ComponentType;
@@ -10,7 +13,6 @@ import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.CustomModelDataComponent;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.mob.HostileEntity;
 import net.minecraft.item.*;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.*;
@@ -64,32 +66,54 @@ public final class Haki implements ModInitializer {
         Conqueror.init();
         Willpower.init();
         PayloadTypeRegistry.playS2C().register(Pulse.ID, Pulse.CODEC);
-        ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY.register((world, attacker, victim) -> {
-            if (!(attacker instanceof ServerPlayerEntity player) || !(victim instanceof MobEntity)) return;
-            if (Willpower.unlocked(player)) {
-                int before=Willpower.get(player);
-                int after=Math.min(MAX,before+(victim instanceof HostileEntity ? 10 : 5));
-                if (after>before) {
-                    Willpower.set(player,after);
-                    Willpower.sync(player,false);
-                    notifyPlayer(player,victim,before,after);
-                }
-                return;
-            }
-            var inventory = player.getInventory();
-            // Finish the fullest knot first, breaking ties in inventory order.
-            ItemStack target = ItemStack.EMPTY;
-            for (int i = 0; i < inventory.size(); i++) {
-                ItemStack stack = inventory.getStack(i);
-                if (stack.isOf(KNOT) && charge(stack) < MAX &&
-                        (target.isEmpty() || charge(stack) > charge(target))) target = stack;
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim,source,amount) -> {
+            if (victim instanceof MobEntity && source.getAttacker() instanceof ServerPlayerEntity
+                    && !source.isOf(DamageTypes.INDIRECT_MAGIC)) {
+                baseline.put(victim,victim.getHealth());
+            } else baseline.remove(victim);
+            return true;
+        });
+        // Lethal hits have their own callback. Consume the snapshot exactly once.
+        ServerLivingEntityEvents.AFTER_DAMAGE.register((victim,source,base,taken,blocked) ->
+                collect(victim,source));
+        ServerLivingEntityEvents.AFTER_DEATH.register(Haki::collect);
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> baseline.clear());
+    }
+
+    private static final Map<LivingEntity,Float> baseline=new IdentityHashMap<>();
+    private static final Map<ServerPlayerEntity,Double> fractions=new WeakHashMap<>();
+
+    private static void collect(LivingEntity victim, DamageSource source) {
+        Float health=baseline.remove(victim);
+        if (health==null || !(source.getAttacker() instanceof ServerPlayerEntity player)
+                || source.isOf(DamageTypes.INDIRECT_MAGIC)) return;
+        double dealt=health-Math.max(0,victim.getHealth());
+        if (!(dealt>0)) return;
+        boolean awake=Willpower.unlocked(player);
+        ItemStack target=ItemStack.EMPTY;
+        var inventory=player.getInventory();
+        if (!awake) {
+            for (int i=0;i<inventory.size();i++) {
+                ItemStack stack=inventory.getStack(i);
+                if (stack.isOf(KNOT) && charge(stack)<MAX &&
+                        (target.isEmpty() || charge(stack)>charge(target))) target=stack;
             }
             if (target.isEmpty()) return;
-            int before = charge(target);
-            int after = Math.min(MAX, before + (victim instanceof HostileEntity ? 10 : 5));
-            setCharge(target, after);
+        }
+        int before=awake ? Willpower.get(player) : charge(target);
+        if (before>=MAX) return;
+        double total=Math.min(MAX-before,dealt+fractions.getOrDefault(player,0.0));
+        int gain=(int)total;
+        fractions.put(player,total-gain);
+        if (gain==0) return;
+        int after=before+gain;
+        if (awake) {
+            Willpower.set(player,after);
+            Willpower.sync(player,false);
+        } else {
+            setCharge(target,after);
             inventory.markDirty();
-            notifyPlayer(player, victim, before, after);
-        });
+        }
+        notifyPlayer(player,victim,before,after);
     }
 }
