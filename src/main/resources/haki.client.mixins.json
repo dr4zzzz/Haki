@@ -7,7 +7,10 @@
     "SwordMixin",
     "CameraMixin",
     "HandMixin",
-    "PoseMixin"
+    "PoseMixin",
+    "InputMixin",
+    "LockMixin",
+    "ActionMixin"
   ],
   "injectors": {
     "defaultRequire": 1

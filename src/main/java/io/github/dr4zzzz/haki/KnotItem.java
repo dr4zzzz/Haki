@@ -34,7 +34,7 @@ final class KnotItem extends Item {
     }
 
     static void activate(ServerPlayerEntity server) {
-        if (!server.isAlive() || server.isSpectator()) return;
+        if (Conqueror.locked(server) || !server.isAlive() || server.isSpectator()) return;
         if (training(server)) {
             apply(server);
             return;

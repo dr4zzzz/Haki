@@ -12,6 +12,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class MotionMixin {
     @Inject(method="move", at=@At("HEAD"), cancellable=true)
     private void haki$freeze(MovementType type, Vec3d movement, CallbackInfo ci) {
+        if ((Object)this instanceof net.minecraft.server.network.ServerPlayerEntity p && Conqueror.locked(p)) {
+            p.setVelocity(Vec3d.ZERO);
+            ci.cancel();
+            return;
+        }
         if (type == MovementType.SELF && (Object)this instanceof MobEntity mob && Conqueror.stunned(mob)) {
             mob.setVelocity(Vec3d.ZERO);
             ci.cancel();

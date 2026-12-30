@@ -149,7 +149,7 @@ public final class Knight {
         m.push();
         m.translate(0,5.65/16,0);
         m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45));
-        MinecraftClient.getInstance().getItemRenderer().renderItem(player.getMainHandStack(),
+        MinecraftClient.getInstance().getItemRenderer().renderItem(Ritual.conquering ? Ritual.sword : player.getMainHandStack(),
                 ModelTransformationMode.NONE,light,OverlayTexture.DEFAULT_UV,m,buffers,player.getWorld(),0);
         m.pop();
         if (!Ritual.conquering) current(m,buffers,(t-13)/22f,16,16,1.8f,1.1f,0);

@@ -19,6 +19,25 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.*;
 
 public final class Conqueror {
+    static final int SCENE_TICKS = 69;
+    private record Anchor(ServerWorld world, Vec3d pos, int until) {}
+    private static final Map<ServerPlayerEntity,Anchor> locked = new IdentityHashMap<>();
+
+    public static boolean locked(ServerPlayerEntity p) {
+        Anchor anchor = locked.get(p);
+        return anchor != null && p.isAlive() && !p.isRemoved() && p.getWorld()==anchor.world;
+    }
+
+    private static boolean release(ServerPlayerEntity p, Anchor anchor, int tick) {
+        if (!locked(p) || tick >= anchor.until || p.isSpectator()) return true;
+        p.setVelocity(Vec3d.ZERO);
+        double drift = p.squaredDistanceTo(anchor.pos);
+        // Do not undo an external teleport.
+        if (drift > 9) return true;
+        if (drift > 0.0001) p.requestTeleport(anchor.pos.x,anchor.pos.y,anchor.pos.z);
+        return false;
+    }
+
     static final int RADIUS = 10, RELEASE = 38, STUN = 20;
     private static final Identifier SOUND_ID = Identifier.of("haki","strike");
     private static final SoundEvent STRIKE = SoundEvent.of(SOUND_ID);
@@ -36,7 +55,7 @@ public final class Conqueror {
         }
     }
 
-    record Cast() implements CustomPayload {
+    record Cast(boolean scene) implements CustomPayload {
         static final Id<Cast> ID = new Id<>(Identifier.of("haki","conquer"));
         public Id<Cast> getId() { return ID; }
     }
@@ -51,12 +70,14 @@ public final class Conqueror {
 
     static void init() {
         Registry.register(Registries.SOUND_EVENT,SOUND_ID,STRIKE);
-        PayloadTypeRegistry.playC2S().register(Cast.ID,PacketCodec.unit(new Cast()));
+        PayloadTypeRegistry.playC2S().register(Cast.ID,PacketCodec.tuple(PacketCodecs.BOOL,Cast::scene,Cast::new));
         PayloadTypeRegistry.playS2C().register(Cue.ID,Cue.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Cast.ID,(packet,ctx) ->
-                ctx.server().execute(() -> cast(ctx.player())));
+                ctx.server().execute(() -> cast(ctx.player(),packet.scene())));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler,server) -> locked.remove(handler.player));
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             int tick = server.getTicks();
+            locked.entrySet().removeIf(e -> release(e.getKey(),e.getValue(),tick));
             frozen.entrySet().removeIf(e -> e.getKey().isRemoved() || tick >= e.getValue());
             cooldown.values().removeIf(end -> tick >= end);
             pending.values().removeIf(w -> {
@@ -66,7 +87,7 @@ public final class Conqueror {
             });
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
-            pending.clear(); cooldown.clear(); frozen.clear();
+            locked.clear(); pending.clear(); cooldown.clear(); frozen.clear();
         });
     }
 
@@ -74,7 +95,8 @@ public final class Conqueror {
         return !mob.getWorld().isClient() && frozen.containsKey(mob);
     }
 
-    private static void cast(ServerPlayerEntity p) {
+    private static void cast(ServerPlayerEntity p,boolean scene) {
+        if (locked(p)) return;
         if (!p.isAlive() || p.isSpectator()) return;
         if (!p.getMainHandStack().isIn(ItemTags.SWORDS) || !p.isOnGround() || p.hasVehicle()
                 || p.isSneaking() || p.isSleeping() || p.isSwimming()) {
@@ -101,6 +123,11 @@ public final class Conqueror {
         }
         var world = (ServerWorld)p.getWorld();
         Vec3d c = p.getPos();
+        if (scene) {
+            p.setVelocity(Vec3d.ZERO);
+            p.setSprinting(false);
+            locked.put(p,new Anchor(world,c,tick+SCENE_TICKS));
+        }
         pending.put(p.getUuid(),new Wave(p,world,c,tick+RELEASE));
         send(world,c,new Cue(p.getId(),c.x,c.y,c.z));
         world.playSound(null,c.x,c.y,c.z,SoundEvents.ENTITY_WARDEN_SONIC_CHARGE,
