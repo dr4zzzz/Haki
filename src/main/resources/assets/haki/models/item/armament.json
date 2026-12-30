@@ -1,6 +1,42 @@
 {
-  "parent": "minecraft:item/handheld",
+  "ambientocclusion": false,
   "textures": {
-    "layer0": "haki:item/armament"
-  }
+    "edge": "haki:item/armament",
+    "particle": "haki:item/armament"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        7.43
+      ],
+      "to": [
+        16,
+        16,
+        8.57
+      ],
+      "shade": false,
+      "faces": {
+        "north": {
+          "texture": "#edge",
+          "uv": [
+            16,
+            0,
+            0,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#edge",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    }
+  ]
 }

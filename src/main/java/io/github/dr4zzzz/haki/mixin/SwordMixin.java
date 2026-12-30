@@ -34,7 +34,7 @@ abstract class SwordMixin {
     }
 
     @Inject(method = "renderItem(Lnet/minecraft/entity/LivingEntity;Lnet/minecraft/item/ItemStack;Lnet/minecraft/client/render/model/json/ModelTransformationMode;ZLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
-            at = @At("HEAD"), cancellable = true)
+            at = @At("TAIL"))
     private void haki$blade(LivingEntity entity, ItemStack stack, ModelTransformationMode mode,
             boolean left, MatrixStack matrices, VertexConsumerProvider buffers, int light, CallbackInfo ci) {
         if (!Coating.active(entity) || !stack.isIn(ItemTags.SWORDS)) return;
@@ -43,9 +43,12 @@ abstract class SwordMixin {
         var blade = models.getModel(Coating.BLADE);
         if (blade == null || blade == models.getMissingModel()) return;
         matrices.push();
-        client.getItemRenderer().renderItem(stack, mode, left, matrices, buffers,
+        // Vanilla has already drawn the actual weapon. Match its transform for a narrow glint.
+        var items = client.getItemRenderer();
+        var original = items.getModel(stack, entity.getWorld(), entity, entity.getId() + mode.ordinal());
+        original.getTransformation().getTransformation(mode).apply(left, matrices);
+        items.renderItem(stack, ModelTransformationMode.NONE, false, matrices, buffers,
                 LightmapTextureManager.MAX_LIGHT_COORDINATE, OverlayTexture.DEFAULT_UV, blade);
         matrices.pop();
-        ci.cancel();
     }
 }

@@ -14,7 +14,7 @@ import net.minecraft.util.*;
 import net.minecraft.world.World;
 
 final class KnotItem extends Item {
-    private static final int DURATION = 20 * 30;
+    static final int DURATION = 20 * 30;
 
     KnotItem() { super(new Settings().maxCount(1)); }
 
