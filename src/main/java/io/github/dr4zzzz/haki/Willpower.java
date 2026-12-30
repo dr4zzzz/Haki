@@ -16,13 +16,28 @@ final class Willpower {
     private static final AttachmentType<Integer> METER=AttachmentRegistry.create(
             Identifier.of("haki","awakened"),b -> b.persistent(Codec.intRange(0,Haki.MAX)).copyOnDeath());
 
-    record State(int charge,int recovery,boolean awaken) implements CustomPayload {
-        static final Id<State> ID=new Id<>(Identifier.of("haki","meter"));
+    // Store ticks so rapidly toggling never grants a free second.
+    static final int UNIT=20, CAP=Haki.MAX*UNIT;
+    private static final AttachmentType<Integer> ARM=AttachmentRegistry.create(
+            Identifier.of("haki","armament_ticks"),b -> b.persistent(Codec.intRange(0,CAP)).copyOnDeath());
+
+    static int arm(ServerPlayerEntity p) {
+        if (!unlocked(p)) return 0;
+        // On first use of an older save, split from the previous meter exactly once.
+        if (p.getAttached(ARM)==null) setArm(p,get(p)*UNIT);
+        return p.getAttachedOrElse(ARM,0);
+    }
+    static void setArm(ServerPlayerEntity p,int ticks) {
+        p.setAttached(ARM,Math.max(0,Math.min(CAP,ticks)));
+    }
+    record State(int charge,int armTicks,int recovery,boolean awaken) implements CustomPayload {
+        static final Id<State> ID=new Id<>(Identifier.of("haki","meter_v2"));
         public Id<State> getId() { return ID; }
     }
     static void init() {
         PayloadTypeRegistry.playS2C().register(State.ID,PacketCodec.tuple(
-                PacketCodecs.VAR_INT,State::charge,PacketCodecs.VAR_INT,State::recovery,
+                PacketCodecs.VAR_INT,State::charge,PacketCodecs.VAR_INT,State::armTicks,
+                PacketCodecs.VAR_INT,State::recovery,
                 PacketCodecs.BOOL,State::awaken,State::new));
         ServerPlayConnectionEvents.JOIN.register((handler,sender,server) -> sync(handler.player,false));
         ServerPlayerEvents.AFTER_RESPAWN.register((old,p,alive) -> sync(p,false));
@@ -36,11 +51,12 @@ final class Willpower {
             p.sendMessage(Text.translatable(value<0 ? "haki.locked" : "haki.empty"),true);
             return false;
         }
+        arm(p);
         set(p,0);
         return true;
     }
     static void sync(ServerPlayerEntity p,boolean awaken) {
         if (ServerPlayNetworking.canSend(p,State.ID))
-            ServerPlayNetworking.send(p,new State(get(p),Conqueror.remaining(p),awaken));
+            ServerPlayNetworking.send(p,new State(get(p),arm(p),Conqueror.remaining(p),awaken));
     }
 }

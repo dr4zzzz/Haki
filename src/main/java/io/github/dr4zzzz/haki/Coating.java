@@ -31,18 +31,19 @@ public final class Coating {
     static void init() {
         ClientPlayNetworking.registerGlobalReceiver(Armament.State.ID, (state, ctx) ->
             ctx.client().execute(() -> {
-                if (state.remaining() <= 0) timers.remove(state.entityId());
+                if (state.agePlusOne() <= 0) timers.remove(state.entityId());
                 else {
-                    timers.put(state.entityId(), state.remaining());
+                    timers.put(state.entityId(), state.agePlusOne());
                     var local = ctx.client().player;
-                    if (local != null && local.getId() == state.entityId() && state.remaining() == KnotItem.DURATION)
+                    if (local != null && local.getId() == state.entityId() && state.agePlusOne() == 1)
                         Ritual.begin(local);
                 }
             }));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> timers.clear());
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (!client.isPaused()) timers.values().removeIf(t -> t <= 1);
-            if (!client.isPaused()) timers.replaceAll((id, t) -> t - 1);
+            if (client.world==null || client.isPaused()) return;
+            timers.keySet().removeIf(id -> client.world.getEntityById(id)==null);
+            timers.replaceAll((id,t) -> t+1);
         });
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
             if (renderer instanceof PlayerEntityRenderer playerRenderer)
@@ -55,7 +56,7 @@ public final class Coating {
     }
 
     public static int elapsed(LivingEntity player) {
-        return Math.max(0,KnotItem.DURATION-timers.getOrDefault(player.getId(),KnotItem.DURATION));
+        return Math.max(0,timers.getOrDefault(player.getId(),1)-1);
     }
 
     // Two whole skin pixels across the shoulder, one along the outer chest.

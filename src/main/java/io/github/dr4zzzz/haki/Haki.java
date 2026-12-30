@@ -101,19 +101,22 @@ public final class Haki implements ModInitializer {
             if (target.isEmpty()) return;
         }
         int before=awake ? Willpower.get(player) : charge(target);
-        if (before>=MAX) return;
-        double total=Math.min(MAX-before,dealt+fractions.getOrDefault(player,0.0));
+        int reserve=awake ? Willpower.arm(player) : 0;
+        boolean refill=awake && !Armament.active(player) && reserve<Willpower.CAP;
+        if (before>=MAX && !refill) return;
+        double total=Math.min(MAX,dealt+fractions.getOrDefault(player,0.0));
         int gain=(int)total;
         fractions.put(player,total-gain);
         if (gain==0) return;
-        int after=before+gain;
+        int after=Math.min(MAX,before+gain);
         if (awake) {
+            if (refill) Willpower.setArm(player,reserve+gain*Willpower.UNIT);
             Willpower.set(player,after);
             Willpower.sync(player,false);
         } else {
             setCharge(target,after);
             inventory.markDirty();
         }
-        notifyPlayer(player,victim,before,after);
+        if (after>before) notifyPlayer(player,victim,before,after);
     }
 }

@@ -16,7 +16,7 @@ import net.minecraft.util.math.*;
 import org.lwjgl.glfw.GLFW;
 
 final class HakiHud {
-    private static int charge=-1,recovery,age=-1;
+    private static int charge=-1,recovery,age=-1,armTicks;
     private static float fill;
     private static boolean shown=true,practice;
     private static KeyBinding toggle;
@@ -27,12 +27,13 @@ final class HakiHud {
         toggle=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.haki.hud",
                 InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_V,"category.haki"));
         ClientPlayConnectionEvents.DISCONNECT.register((handler,mc) -> {
-            charge=age=-1; fill=recovery=0; practice=false; shown=true;
+            charge=age=-1; fill=armTicks=recovery=0; practice=false; shown=true;
         });
         ClientPlayNetworking.registerGlobalReceiver(Willpower.State.ID,(state,ctx) ->
             ctx.client().execute(() -> {
                 if (charge<0) fill=Math.max(0,state.charge());
                 charge=state.charge();
+                armTicks=state.armTicks();
                 recovery=state.recovery();
                 if (state.awaken()) {
                     knot=new ItemStack(Haki.KNOT);
@@ -49,6 +50,7 @@ final class HakiHud {
                 else shown=!shown;
             }
             if (recovery>0) recovery--;
+            if (!practice && Coating.active(p) && armTicks>0) armTicks--;
             if (age>=0) {
                 age++;
                 if (age==25) {
@@ -109,9 +111,16 @@ final class HakiHud {
         m.push();
         m.translate(30,30,0);
         if (age>=26) m.translate(-12*(1-Ritual.ease((age+dt-26)/8)),0,0);
-        int left=Coating.active(p) ? KnotItem.DURATION-Coating.elapsed(p) : 0;
-        tab(d,Ritual.activate,"Armament",-16,124,left,value==100);
-        tab(d,Ritual.conquer,"Conqueror’s",1,136,practice ? 0 : recovery,value>0);
+        int reserve=practice ? Willpower.CAP : armTicks;
+        boolean active=Coating.active(p);
+        tab(d,Ritual.activate,"Armament",-16,136,0,reserve>0);
+        tab(d,Ritual.conquer,"Conqueror’s",1,136,practice ? 0 : recovery,value==Haki.MAX);
+        var font=mc.textRenderer;
+        String n=(active ? "ON " : "")+((reserve+Willpower.UNIT-1)/Willpower.UNIT);
+        d.drawTextWithShadow(font,n,125-font.getWidth(n),-13,active ? 0xffffac72 : GOLD);
+        d.fill(41,-4,127,-2,0xff250e0a);
+        if (reserve>0) d.fill(41,-4,41+(85*reserve+Willpower.CAP-1)/Willpower.CAP,-2,
+                active ? 0xffff512d : 0xffe0a44c);
         dial(d,value,fill);
         m.pop();
     }

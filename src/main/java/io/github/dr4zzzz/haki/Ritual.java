@@ -103,8 +103,7 @@ public final class Ritual {
                 }
             }
             while (activate.wasPressed()) {
-                if (actor != null && !KnotItem.training(p)) actor = null;
-                else if (ClientPlayNetworking.canSend(Armament.Activate.ID))
+                if (ClientPlayNetworking.canSend(Armament.Activate.ID))
                     ClientPlayNetworking.send(new Armament.Activate());
             }
         });

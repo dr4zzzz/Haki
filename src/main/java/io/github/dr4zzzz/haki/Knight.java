@@ -154,7 +154,7 @@ public final class Knight {
                 || !Blade.draw(items.getModel(held,player.getWorld(),player,0),m,buffers,light,progress,age))
             items.renderItem(held,ModelTransformationMode.NONE,light,OverlayTexture.DEFAULT_UV,m,buffers,player.getWorld(),0);
         m.pop();
-        if (!conquer) current(m,buffers,(t-13)/22f,16,16,1.8f,1.1f,0);
+        if (!conquer) current(m,buffers,(t-13)/22f,15.7f,3.3f,1.15f,0.7f,0);
         m.pop();
     }
 
@@ -165,7 +165,7 @@ public final class Knight {
         if (progress < 0 || progress > 1.32f) return;
         var out = buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
         ModelPart mote = box("mote",0,0,-0.5f,-0.5f,-0.5f,1,1,1,0);
-        for (int i=0;i<42;i++) {
+        for (int i=0;i<(seed==0 ? 14 : 42);i++) {
             float phase = (i*0.618034f + progress*1.8f) % 1;
             float trail = phase*0.30f;
             float u = progress-trail;

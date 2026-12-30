@@ -16,23 +16,27 @@ public final class Blade {
         if (n!=sprite.getHeight() || n<8 || n>64) return List.of();
         int grid=n;
         float size=16f/grid;
+        // In generated item UVs the sword points north-east. Measure from
+        // the outermost opaque pixel so padding and handedness don't shift the cut.
+        int tip=Integer.MIN_VALUE;
+        for (int y=0;y<n;y++) for (int x=0;x<n;x++)
+            if (!sprite.isPixelTransparent(0,x,y)) tip=Math.max(tip,x-y);
+        if (tip<n/3) return List.of();
         List<Pixel> pixels=new ArrayList<>();
         for (int j=0;j<grid;j++) for (int i=0;i<grid;i++) {
             int u=(int)((i+0.5)*n/grid), v=(int)((j+0.5)*n/grid);
             if (sprite.isPixelTransparent(0,u,v)) continue;
             float x=(i+0.5f)*size-8, y=8-(j+0.5f)*size;
-            float along=(16-x-y)/22f;
-            // Finish on the guard. Leave the grip and pommel in their original material.
-            if (along>1 || Math.abs(x-y)>7) along=2;
-            boolean edge=u==0 || v==0 || sprite.isPixelTransparent(0,u-1,v)
-                    || sprite.isPixelTransparent(0,u,v-1);
-            int shade=edge ? 0xff343039 : x<y ? 0xff19191e : x==y ? 0xff060609 : 0xff0b0b0e;
-            if (along>0.82f) shade=edge ? 0xff581221 : 0xff111115;
+            float inset=(tip-(u-v))*size;
+            float along=inset<5 && Math.abs(x-y)<=4 ? inset/5f : 2;
             int sides=0;
             if (u==0 || sprite.isPixelTransparent(0,u-1,v)) sides|=1;
             if (u==n-1 || sprite.isPixelTransparent(0,u+1,v)) sides|=2;
             if (v==0 || sprite.isPixelTransparent(0,u,v-1)) sides|=4;
             if (v==n-1 || sprite.isPixelTransparent(0,u,v+1)) sides|=8;
+            // Red traces only the exposed point-facing faces, not one screen side.
+            boolean edge=(sides&(2|4))!=0;
+            int shade=edge ? 0xff920c21 : 0xff09070d;
             pixels.add(new Pixel(x,y,size,along,shade,edge,sides,(u+0.5f)/n,(v+0.5f)/n));
         }
         return pixels;
@@ -59,7 +63,7 @@ public final class Blade {
         for (var p:pixels) {
             if (p.along>front) continue;
             int color=p.shade;
-            boolean hot=false;
+            boolean hot=p.edge;
             if (front<1 && front-p.along<0.095f) {
                 color=p.edge ? 0xffed142d : 0xff860b19;
                 hot=true;

@@ -48,14 +48,16 @@ public final class Conqueror {
         final ServerPlayerEntity player;
         final ServerWorld world;
         final Vec3d center;
-        final float damage;
+        final float attack;
+        final net.minecraft.item.ItemStack sword;
         int due, hits;
         Vec3d lastContact;
         int lastTarget;
         final Map<MobEntity,Integer> lastDamage = new IdentityHashMap<>();
         LinkedHashSet<MobEntity> targets;
-        Wave(ServerPlayerEntity player,ServerWorld world,Vec3d center,int due,float damage) {
-            this.damage=damage;
+        Wave(ServerPlayerEntity player,ServerWorld world,Vec3d center,int due,float attack) {
+            this.attack=attack;
+            this.sword=player.getMainHandStack().copy();
             this.player=player; this.world=world; this.center=center; this.due=due;
         }
     }
@@ -120,17 +122,12 @@ public final class Conqueror {
         }
         int tick = p.getServer().getTicks();
         boolean training=KnotItem.training(p);
-        int stored=training ? Haki.MAX : Willpower.get(p);
         if (!training) {
             if (cooldown.containsKey(p.getUuid())) {
                 p.sendMessage(Text.translatable("haki.wait"),true);
                 return;
             }
-            if (stored<=0) {
-                p.sendMessage(Text.translatable(stored<0 ? "haki.locked" : "haki.no_power"),true);
-                return;
-            }
-            Willpower.set(p,0);
+            if (!Willpower.spend(p)) return;
             cooldown.put(p.getUuid(),tick+KnotItem.DURATION);
             Willpower.sync(p,false);
         }
@@ -143,8 +140,7 @@ public final class Conqueror {
         }
         // Snapshot at cast, so changing equipment mid-animation cannot alter a strike.
         double attack=p.getAttributeValue(net.minecraft.entity.attribute.EntityAttributes.GENERIC_ATTACK_DAMAGE);
-        float damage=(float)(attack*stored/Haki.MAX);
-        pending.put(p.getUuid(),new Wave(p,world,c,tick+RELEASE,damage));
+        pending.put(p.getUuid(),new Wave(p,world,c,tick+RELEASE,(float)attack));
         send(world,c,new Cue(p.getId(),-1,c.x,c.y,c.z));
         world.playSound(null,c.x,c.y,c.z,SoundEvents.ENTITY_WARDEN_SONIC_CHARGE,
                 SoundCategory.PLAYERS,0.75f,1.36f);
@@ -161,6 +157,15 @@ public final class Conqueror {
 
     static float pitch(int index) {
         return Math.min(1.60f,0.76f*(float)Math.pow(2,Math.min(index,10)*0.125));
+    }
+
+    private static float strikeDamage(Wave w,MobEntity target) {
+        // A fully cooled Java crit multiplies the attack attribute before enchantment bonuses.
+        var melee=w.world.getDamageSources().playerAttack(w.player);
+        float bonus=net.minecraft.enchantment.EnchantmentHelper.getDamage(
+                w.world,w.sword,target,melee,w.attack)-w.attack;
+        float critical=w.attack*1.5f+bonus;
+        return Math.max(0,critical*1.5f);
     }
 
     private static boolean strike(Wave w,int tick) {
@@ -211,7 +216,7 @@ public final class Conqueror {
             Integer previous=w.lastDamage.get(mob);
             boolean repeat=previous!=null && old>10 && old==20-(tick-previous);
             if (repeat) mob.timeUntilRegen=10;
-            if (mob.damage(world.getDamageSources().indirectMagic(w.player,w.player),w.damage))
+            if (mob.damage(world.getDamageSources().indirectMagic(w.player,w.player),strikeDamage(w,mob)))
                 w.lastDamage.put(mob,tick);
             else if (repeat) mob.timeUntilRegen=old;
         }

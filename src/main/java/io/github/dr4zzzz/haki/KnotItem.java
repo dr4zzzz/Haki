@@ -49,6 +49,7 @@ final class KnotItem extends Item {
                     return TypedActionResult.fail(stack);
                 }
                 Willpower.set(p,Haki.MAX);
+                Willpower.setArm(p,Willpower.CAP);
                 stack.decrement(1);
                 player.getInventory().markDirty();
             }
@@ -59,26 +60,19 @@ final class KnotItem extends Item {
         return TypedActionResult.success(stack,world.isClient());
     }
 
-    static void activate(ServerPlayerEntity server) {
-        if (Conqueror.locked(server) || !server.isAlive() || server.isSpectator()) return;
-        if (training(server)) {
-            apply(server);
+    static void activate(ServerPlayerEntity p) {
+        if (!p.isAlive() || p.isSpectator()) return;
+        if (Armament.active(p)) {
+            Armament.stop(p);
             return;
         }
-        if (Armament.active(server)) {
-            server.sendMessage(Text.translatable("haki.busy"), true);
+        if (Conqueror.locked(p)) return;
+        if (!training(p) && Willpower.arm(p)<=0) {
+            p.sendMessage(Text.translatable(Willpower.unlocked(p) ? "haki.no_power" : "haki.locked"),true);
             return;
         }
-        if (Willpower.spend(server)) {
-            apply(server);
-            Willpower.sync(server,false);
-        }
-    }
-    private static void apply(ServerPlayerEntity server) {
-        server.addStatusEffect(new StatusEffectInstance(StatusEffects.STRENGTH, DURATION, 0, false, false, true));
-        server.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, DURATION, 0, false, false, true));
-        server.getWorld().playSound(null, server.getBlockPos(), SoundEvents.ENTITY_WARDEN_SONIC_BOOM,
-                SoundCategory.PLAYERS, 0.45f, 1.5f);
-        Armament.start(server, DURATION);
+        p.getWorld().playSound(null,p.getBlockPos(),SoundEvents.ENTITY_WARDEN_SONIC_BOOM,
+                SoundCategory.PLAYERS,0.45f,1.5f);
+        Armament.start(p);
     }
 }
