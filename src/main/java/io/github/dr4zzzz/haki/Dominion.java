@@ -218,6 +218,37 @@ public final class Dominion {
                     new Vec3d(width,-width,0),new Vec3d(-width,-width,0),0,0,1,1,tint(detail*0.72f));
             stack.pop();
         }
+        if (inside) mist(stack,buffers,camera,center,radius,t,detail);
+    }
+
+    // Draw mist in world space so distant objects have more smoke between them and the viewer.
+    private static void mist(MatrixStack stack,VertexConsumerProvider buffers,Camera camera,
+                             Vec3d center,float radius,float t,float detail) {
+        float density=detail*Ritual.ease((radius-(float)center.length())/1.6f);
+        if (density<0.03f) return;
+        var out=buffers.getBuffer(RenderLayer.getEntityTranslucent(PUFFS[2]));
+        for (int i=0;i<60;i++) {
+            // Fixed spiral spacing keeps the banks stable as the room expands.
+            double phase=i*2.399963+0.012*t;
+            double distance=1.8+5.9*Math.sqrt((i+0.5)/60.0);
+            double y=1.15+1.65*Math.sin(i*1.73)+0.35*Math.sin(i*0.91+t*0.068);
+            double space=radius-Math.hypot(distance,y);
+            if (space<=0) continue;
+            Vec3d at=center.add(distance*Math.cos(phase),y,distance*Math.sin(phase));
+            float near=Ritual.ease(((float)at.length()-1.4f)/2.3f);
+            float alpha=density*near*Ritual.ease((float)space/2.2f)*(float)(0.215+0.035*Math.cos(i*13+t*0.072));
+            if (alpha<0.02f) continue;
+            // Keep even the corners inside the shell, regardless of camera rotation.
+            double w=Math.min(space*0.8,1.85+0.32*Math.cos(i*7.3));
+            double h=w*0.66;
+            stack.push();
+            stack.translate(at.x,at.y,at.z);
+            stack.multiply(camera.getRotation());
+            float u=i%2;
+            tile(stack.peek(),out,new Vec3d(-w,h,0),new Vec3d(w,h,0),
+                    new Vec3d(w,-h,0),new Vec3d(-w,-h,0),u,0,1-u,1,tint(alpha));
+            stack.pop();
+        }
     }
 
     private static int tint(float opacity) {
