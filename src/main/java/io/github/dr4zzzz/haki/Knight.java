@@ -1,7 +1,6 @@
 package io.github.dr4zzzz.haki;
 
 import java.util.*;
-import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.model.*;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -55,22 +54,6 @@ public final class Knight {
         pose(player,t,m,buffers,LightmapTextureManager.MAX_LIGHT_COORDINATE,false,facing,1,true,blade);
     }
 
-    // Reuse the posed mesh so the impact frame follows handedness and skin width.
-    static void impact(DrawContext draw, AbstractClientPlayerEntity player, float t) {
-        int w = draw.getScaledWindowWidth(), h = draw.getScaledWindowHeight();
-        draw.fill(0,0,w,h,0xffe3d9cf);
-        draw.draw();
-        MatrixStack m = draw.getMatrices();
-        m.push();
-        float scale = Math.min(h*0.51f,w*0.46f);
-        m.translate(w*0.5f + Ritual.side*scale*0.16f, h*0.13f, 180);
-        m.scale(scale,scale,scale);
-        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(Ritual.side*74));
-        pose(player,t,m,draw.getVertexConsumers(),LightmapTextureManager.MAX_LIGHT_COORDINATE,true,Ritual.facing,Ritual.side,false,Ritual.sword);
-        draw.draw();
-        m.pop();
-    }
-
     private static void pose(AbstractClientPlayerEntity player, float t, MatrixStack m,
                              VertexConsumerProvider buffers, int light, boolean silhouette,float facing,int side,
                              boolean conquer,net.minecraft.item.ItemStack weapon) {
@@ -87,9 +70,11 @@ public final class Knight {
         skin(place(box("body",16,16,-4,0,-2,8,12,4,0),0,neck,z,lean),player,m,buffers,light,silhouette);
         var coat=place(box("coat",16,32,-4,0,-2,8,12,4,0.25f),0,neck,z,lean);
         skin(coat,player,m,buffers,light,silhouette);
-        if (!conquer && !silhouette)
+        boolean armed=Coating.active(player);
+        int elapsed=Coating.elapsed(player);
+        if (armed && !silhouette)
             Coating.collar(coat,true,m,buffers,light,
-                    Ritual.ease((t-51)/8),t);
+                    conquer ? Ritual.ease((elapsed-15)/8f) : Ritual.ease((t-51)/8));
         float bow = bend*0.48f;
         skin(place(box("head",0,0,-4,-8,-4,8,8,8,0),0,neck,z,bow),player,m,buffers,light,silhouette);
         skin(place(box("hat",32,0,-4,-8,-4,8,8,8,0.5f),0,neck,z,bow),player,m,buffers,light,silhouette);
@@ -119,6 +104,8 @@ public final class Knight {
             skin(place(box(id+"s",left?48:40,left?48:32,offset,-2,-2,w,12,4,0.25f),
                     ax,ay,z,pitch),player,m,buffers,light,silhouette);
             float progress = (t-(sword ? 35 : 37))/(sword ? 19 : 18);
+            if (conquer && armed && !silhouette)
+                Coating.paint(arm,left,slim,true,m,buffers,light,elapsed,Math.min(15,elapsed*16/20));
             if (!conquer && !silhouette && progress >= 0) {
                 Coating.paint(arm,left,slim,true,m,buffers,light,(int)t,
                         Math.min(15,(int)(progress*15)));
@@ -159,13 +146,13 @@ public final class Knight {
         m.push();
         m.translate(0,5.65/16,0);
         m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45));
-        MinecraftClient.getInstance().getItemRenderer().renderItem(conquer ? weapon : player.getMainHandStack(),
-                ModelTransformationMode.NONE,light,OverlayTexture.DEFAULT_UV,m,buffers,player.getWorld(),0);
-        if (!conquer) {
-            var held=player.getMainHandStack();
-            var model=MinecraftClient.getInstance().getItemRenderer().getModel(held,player.getWorld(),player,0);
-            Blade.draw(model,m,buffers,light,(t-13)/22f,t);
-        }
+        var held=conquer ? weapon : player.getMainHandStack();
+        var items=MinecraftClient.getInstance().getItemRenderer();
+        float age=conquer ? Coating.elapsed(player) : t;
+        float progress=conquer ? age/22f : (t-13)/22f;
+        if (!Coating.active(player) || !held.isIn(net.minecraft.registry.tag.ItemTags.SWORDS)
+                || !Blade.draw(items.getModel(held,player.getWorld(),player,0),m,buffers,light,progress,age))
+            items.renderItem(held,ModelTransformationMode.NONE,light,OverlayTexture.DEFAULT_UV,m,buffers,player.getWorld(),0);
         m.pop();
         if (!conquer) current(m,buffers,(t-13)/22f,16,16,1.8f,1.1f,0);
         m.pop();

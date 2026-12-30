@@ -58,33 +58,21 @@ public final class Coating {
         return Math.max(0,KnotItem.DURATION-timers.getOrDefault(player.getId(),KnotItem.DURATION));
     }
 
-    // Width in half-pixels from each shoulder. The centre of the skin stays exposed.
-    private static final int[] COLLAR = {5,5,4,5,4,3,3,2,3,2,1,1,1};
+    // Two whole skin pixels across the shoulder, one along the outer chest.
     static void collar(ModelPart body,boolean jacket,MatrixStack m,VertexConsumerProvider buffers,
-                       int light,float progress,float age) {
+                       int light,float progress) {
         if (!body.visible || progress<=0) return;
         m.push();
         body.rotate(m);
         float pad=jacket ? 0.25f : 0;
-        float span=(4+pad)/8, row=(12+2*pad)/24;
+        float col=(8+2*pad)/8, row=(12+2*pad)/12;
         var out=buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(FLECK));
-        for (int side : new int[]{-1,1}) {
-            for (int i=0;i<COLLAR.length;i++) {
-                int full=COLLAR[i];
-                int cells=Math.min(full,(int)(progress*10-i*0.54f));
-                if (cells<=0) continue;
-                float y=-pad+(i+0.5f)*row;
-                float edge=4+pad+0.014f;
-                float depth=4+2*pad+0.042f;
-                int shade=i<2 ? 0xff16161b : i<6 ? 0xff101014 : 0xff08080b;
-                // One strip wraps the front, outside seam and back, even with jacket hidden.
-                if (cells>1) {
-                    float w=(cells-1)*span;
-                    block(m,out,side*(edge-w/2),y,0,w,row,depth,light,shade);
-                }
-                boolean hot=progress<1 || (i==4 || i==8) && (int)(age+i*3+side*4)%48<4;
-                int rim=hot ? 0xff7a0c1b : (i%4==0 ? 0xff28111a : 0xff19191e);
-                block(m,out,side*(edge-(cells-0.5f)*span),y,0,span,row,depth,light,rim);
+        for (int sign=-1;sign<=1;sign+=2) {
+            int rows=Math.min(4,(int)(progress*4+0.5f));
+            for (int i=0;i<rows;i++) {
+                float w=(i<2 && progress>=0.5f ? 2 : 1)*col;
+                block(m,out,sign*(4+pad+0.015f-w/2),-pad+(i+0.5f)*row,0,
+                        w,row,4+2*pad+0.04f,light,0xff0b0b0e);
             }
         }
         m.pop();
@@ -171,7 +159,7 @@ public final class Coating {
             float age=elapsed(player)+delta;
             var model=getContextModel();
             collar(model.body,model.jacket.visible,matrices,buffers,light,
-                    Ritual.ease((age-15)/8),age);
+                    Ritual.ease((age-15)/8));
             draw(player, getContextModel().rightArm, false, getContextModel().rightSleeve.visible, matrices, buffers, light);
             draw(player, getContextModel().leftArm, true, getContextModel().leftSleeve.visible, matrices, buffers, light);
         }

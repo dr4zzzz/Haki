@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'io.github.dr4zzzz'
-version = '0.1.0-alpha.21'
+version = '0.1.0-alpha.22'
 
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.1'

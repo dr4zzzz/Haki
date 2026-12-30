@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(HeldItemRenderer.class)
 abstract class SwordMixin {
     @Inject(method = "renderItem(Lnet/minecraft/entity/LivingEntity;Lnet/minecraft/item/ItemStack;Lnet/minecraft/client/render/model/json/ModelTransformationMode;ZLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
-            at = @At("TAIL"))
+            at = @At("HEAD"), cancellable=true)
     private void haki$blade(LivingEntity entity, ItemStack stack, ModelTransformationMode mode,
             boolean left, MatrixStack matrices, VertexConsumerProvider buffers, int light, CallbackInfo ci) {
         if (!Coating.active(entity) || !stack.isIn(ItemTags.SWORDS)) return;
@@ -26,7 +26,7 @@ abstract class SwordMixin {
         matrices.push();
         original.getTransformation().getTransformation(mode).apply(left, matrices);
         int elapsed=Coating.elapsed(entity);
-        Blade.draw(original,matrices,buffers,light,elapsed/22f,elapsed);
+        if (Blade.draw(original,matrices,buffers,light,elapsed/22f,elapsed)) ci.cancel();
         matrices.pop();
     }
 }

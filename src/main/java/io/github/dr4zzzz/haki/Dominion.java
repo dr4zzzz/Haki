@@ -118,8 +118,16 @@ public final class Dominion {
             events.removeIf(e -> e.world != client.world || clock >= e.end);
         });
         WorldRenderEvents.END.register(ctx -> {
-            if (!Ritual.flash || !Ritual.conquering) return;
-            var shot=StrikeShot.current(ctx.tickCounter().getTickDelta(false));
+            if (!Ritual.flash) return;
+            float delta=ctx.tickCounter().getTickDelta(false);
+            if (!Ritual.conquering) {
+                if (Ritual.playing(MinecraftClient.getInstance().player)) {
+                    float age=Ritual.time(delta)-Ritual.IMPACT;
+                    if (age>=0 && age<3) InkFrame.render(age*0.75f);
+                }
+                return;
+            }
+            var shot=StrikeShot.current(delta);
             if (shot!=null && shot.age()<2.25f) InkFrame.render(shot.age());
         });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING
