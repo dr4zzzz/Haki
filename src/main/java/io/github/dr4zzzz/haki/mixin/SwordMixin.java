@@ -21,16 +21,12 @@ abstract class SwordMixin {
             boolean left, MatrixStack matrices, VertexConsumerProvider buffers, int light, CallbackInfo ci) {
         if (!Coating.active(entity) || !stack.isIn(ItemTags.SWORDS)) return;
         var client = MinecraftClient.getInstance();
-        var models = client.getBakedModelManager();
-        var blade = models.getModel(Coating.BLADE);
-        if (blade == null || blade == models.getMissingModel()) return;
-        matrices.push();
-        // Vanilla has already drawn the actual weapon. Match its transform for a narrow glint.
         var items = client.getItemRenderer();
         var original = items.getModel(stack, entity.getWorld(), entity, entity.getId() + mode.ordinal());
+        matrices.push();
         original.getTransformation().getTransformation(mode).apply(left, matrices);
-        items.renderItem(stack, ModelTransformationMode.NONE, false, matrices, buffers,
-                LightmapTextureManager.MAX_LIGHT_COORDINATE, OverlayTexture.DEFAULT_UV, blade);
+        int elapsed=Coating.elapsed(entity);
+        Blade.draw(original,matrices,buffers,light,elapsed/22f,elapsed);
         matrices.pop();
     }
 }

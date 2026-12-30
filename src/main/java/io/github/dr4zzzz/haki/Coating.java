@@ -2,7 +2,6 @@ package io.github.dr4zzzz.haki;
 
 import java.util.*;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.networking.v1.*;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.minecraft.client.model.*;
@@ -17,12 +16,11 @@ import net.minecraft.entity.*;
 import net.minecraft.util.Identifier;
 
 public final class Coating {
-    public static final Identifier BLADE = Identifier.of("haki", "item/armament");
     private static final Identifier INK = Identifier.of("haki", "textures/entity/ink.png");
     private static final Map<Integer, Integer> timers = new HashMap<>();
     private static final ModelPart[] parts = new ModelPart[8 * 16];
-    private static final Identifier FLECK = Identifier.of("haki", "textures/entity/fleck.png");
-    private static final ModelPart SPARK = spark();
+    static final Identifier FLECK = Identifier.of("haki", "textures/entity/fleck.png");
+    static final ModelPart SPARK = spark();
     private static ModelPart spark() {
         var data = new ModelData();
         data.getRoot().addChild("spark", ModelPartBuilder.create().uv(0, 0)
@@ -31,7 +29,6 @@ public final class Coating {
     }
 
     static void init() {
-        ModelLoadingPlugin.register(ctx -> ctx.addModels(BLADE));
         ClientPlayNetworking.registerGlobalReceiver(Armament.State.ID, (state, ctx) ->
             ctx.client().execute(() -> {
                 if (state.remaining() <= 0) timers.remove(state.entityId());
@@ -57,6 +54,51 @@ public final class Coating {
         return player instanceof AbstractClientPlayerEntity && player.isAlive() && timers.containsKey(player.getId());
     }
 
+    public static int elapsed(LivingEntity player) {
+        return Math.max(0,KnotItem.DURATION-timers.getOrDefault(player.getId(),KnotItem.DURATION));
+    }
+
+    // Width in half-pixels from each shoulder. The centre of the skin stays exposed.
+    private static final int[] COLLAR = {5,5,4,5,4,3,3,2,3,2,1,1,1};
+    static void collar(ModelPart body,boolean jacket,MatrixStack m,VertexConsumerProvider buffers,
+                       int light,float progress,float age) {
+        if (!body.visible || progress<=0) return;
+        m.push();
+        body.rotate(m);
+        float pad=jacket ? 0.25f : 0;
+        float span=(4+pad)/8, row=(12+2*pad)/24;
+        var out=buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(FLECK));
+        for (int side : new int[]{-1,1}) {
+            for (int i=0;i<COLLAR.length;i++) {
+                int full=COLLAR[i];
+                int cells=Math.min(full,(int)(progress*10-i*0.54f));
+                if (cells<=0) continue;
+                float y=-pad+(i+0.5f)*row;
+                float edge=4+pad+0.014f;
+                float depth=4+2*pad+0.042f;
+                int shade=i<2 ? 0xff16161b : i<6 ? 0xff101014 : 0xff08080b;
+                // One strip wraps the front, outside seam and back, even with jacket hidden.
+                if (cells>1) {
+                    float w=(cells-1)*span;
+                    block(m,out,side*(edge-w/2),y,0,w,row,depth,light,shade);
+                }
+                boolean hot=progress<1 || (i==4 || i==8) && (int)(age+i*3+side*4)%48<4;
+                int rim=hot ? 0xff7a0c1b : (i%4==0 ? 0xff28111a : 0xff19191e);
+                block(m,out,side*(edge-(cells-0.5f)*span),y,0,span,row,depth,light,rim);
+            }
+        }
+        m.pop();
+    }
+
+    static void block(MatrixStack m,VertexConsumer out,float x,float y,float z,
+                      float w,float h,float d,int light,int color) {
+        m.push();
+        m.translate(x/16,y/16,z/16);
+        m.scale(w,h,d);
+        SPARK.render(m,out,light,OverlayTexture.DEFAULT_UV,color);
+        m.pop();
+    }
+
     private static ModelPart part(boolean left, boolean slim, boolean sleeve, int frame) {
         int index = (frame << 3) | (left ? 1 : 0) | (slim ? 2 : 0) | (sleeve ? 4 : 0);
         if (parts[index] == null) {
@@ -75,7 +117,7 @@ public final class Coating {
         if (!active(player) || player.isInvisible() || !pose.visible) return;
         boolean slim = player.getSkinTextures().model() == SkinTextures.Model.SLIM;
         // Reconstruct the stage from the server timer so new observers see the right frame.
-        int elapsed = Math.max(0, KnotItem.DURATION - timers.get(player.getId()));
+        int elapsed = elapsed(player);
         int frame = Math.min(15, elapsed * 16 / 20);
         paint(pose, left, slim, sleeve, matrices, buffers, light, elapsed, frame);
     }
@@ -125,7 +167,11 @@ public final class Coating {
         public void render(MatrixStack matrices, VertexConsumerProvider buffers, int light,
                 AbstractClientPlayerEntity player, float angle, float distance, float delta,
                 float animation, float headYaw, float headPitch) {
-            if (!active(player)) return;
+            if (!active(player) || player.isInvisible()) return;
+            float age=elapsed(player)+delta;
+            var model=getContextModel();
+            collar(model.body,model.jacket.visible,matrices,buffers,light,
+                    Ritual.ease((age-15)/8),age);
             draw(player, getContextModel().rightArm, false, getContextModel().rightSleeve.visible, matrices, buffers, light);
             draw(player, getContextModel().leftArm, true, getContextModel().leftSleeve.visible, matrices, buffers, light);
         }

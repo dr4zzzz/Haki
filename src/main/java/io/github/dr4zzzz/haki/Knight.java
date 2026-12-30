@@ -85,7 +85,11 @@ public final class Knight {
         m.translate(0,-1.5,0);
         }
         skin(place(box("body",16,16,-4,0,-2,8,12,4,0),0,neck,z,lean),player,m,buffers,light,silhouette);
-        skin(place(box("coat",16,32,-4,0,-2,8,12,4,0.25f),0,neck,z,lean),player,m,buffers,light,silhouette);
+        var coat=place(box("coat",16,32,-4,0,-2,8,12,4,0.25f),0,neck,z,lean);
+        skin(coat,player,m,buffers,light,silhouette);
+        if (!conquer && !silhouette)
+            Coating.collar(coat,true,m,buffers,light,
+                    Ritual.ease((t-51)/8),t);
         float bow = bend*0.48f;
         skin(place(box("head",0,0,-4,-8,-4,8,8,8,0),0,neck,z,bow),player,m,buffers,light,silhouette);
         skin(place(box("hat",32,0,-4,-8,-4,8,8,8,0.5f),0,neck,z,bow),player,m,buffers,light,silhouette);
@@ -157,6 +161,11 @@ public final class Knight {
         m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45));
         MinecraftClient.getInstance().getItemRenderer().renderItem(conquer ? weapon : player.getMainHandStack(),
                 ModelTransformationMode.NONE,light,OverlayTexture.DEFAULT_UV,m,buffers,player.getWorld(),0);
+        if (!conquer) {
+            var held=player.getMainHandStack();
+            var model=MinecraftClient.getInstance().getItemRenderer().getModel(held,player.getWorld(),player,0);
+            Blade.draw(model,m,buffers,light,(t-13)/22f,t);
+        }
         m.pop();
         if (!conquer) current(m,buffers,(t-13)/22f,16,16,1.8f,1.1f,0);
         m.pop();
