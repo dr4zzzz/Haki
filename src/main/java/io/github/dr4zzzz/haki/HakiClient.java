@@ -25,6 +25,7 @@ public final class HakiClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        Coating.init();
         ClientPlayNetworking.registerGlobalReceiver(Haki.Pulse.ID, (pulse, context) ->
             context.client().execute(() -> {
                 var player = context.client().player;

@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "io.github.dr4zzzz.haki.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ArmMixin",
+    "SwordMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

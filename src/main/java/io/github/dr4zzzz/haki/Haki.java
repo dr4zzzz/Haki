@@ -57,6 +57,7 @@ public final class Haki implements ModInitializer {
         Registry.register(Registries.ITEM, Identifier.of("haki", "knot"), KNOT);
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.INGREDIENTS)
                 .register(entries -> entries.add(KNOT));
+        Armament.init();
         PayloadTypeRegistry.playS2C().register(Pulse.ID, Pulse.CODEC);
         ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY.register((world, attacker, victim) -> {
             if (!(attacker instanceof ServerPlayerEntity player) || !(victim instanceof MobEntity)) return;

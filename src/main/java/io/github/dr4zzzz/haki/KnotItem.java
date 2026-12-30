@@ -40,6 +40,7 @@ final class KnotItem extends Item {
                     SoundCategory.PLAYERS, 0.45f, 1.5f);
             ((ServerWorld) world).spawnParticles(ParticleTypes.CRIT, player.getX(), player.getBodyY(0.5),
                     player.getZ(), 32, 0.4, 0.5, 0.4, 0.35);
+            Armament.start(server, DURATION);
             Haki.notifyPlayer(server, player, Haki.MAX, 0);
         }
         return TypedActionResult.success(stack, world.isClient());
