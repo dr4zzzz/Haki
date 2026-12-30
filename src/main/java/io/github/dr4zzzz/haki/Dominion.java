@@ -94,23 +94,23 @@ public final class Dominion {
                               Vec3d at,float t) {
         var font = MinecraftClient.getInstance().textRenderer;
         Text words = Text.literal("Kneel.").formatted(Formatting.BOLD);
-        int width = font.getWidth(words), pad = width/2 + 8;
+        int width = font.getWidth(words), pad = (width+1)/2 + 4;
         float pop = Ritual.ease((t-16)/3)*Ritual.ease((38-t)/3);
         if (pop < 0.02f) return;
         matrices.push();
         matrices.translate(at.x,at.y+0.07*pop,at.z);
         matrices.multiply(camera.getRotation());
-        float scale = 0.024f*pop;
+        float scale = 0.021f*pop;
         matrices.scale(scale,-scale,scale);
         var m=matrices.peek();
         var out=buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
         int ink=0xff09070b;
-        patch(m,out,-pad,-8,2*pad,16,0,ink);
-        patch(m,out,-pad+2,-10,2*pad-4,20,0,ink);
-        patch(m,out,-4,10,7,2,0,ink);
-        patch(m,out,-3,12,4,2,0,ink);
-        patch(m,out,-2,14,2,2,0,ink);
-        patch(m,out,-pad+3,8,2*pad-6,1,0.25,0xffa2091b);
+        patch(m,out,-pad,-6,2*pad,12,0,ink);
+        patch(m,out,-pad+1,-7,2*pad-2,14,0,ink);
+        patch(m,out,-3,7,5,1,0,ink);
+        patch(m,out,-2,8,3,1,0,ink);
+        patch(m,out,-1,9,1,1,0,ink);
+        patch(m,out,-pad+2,6,2*pad-4,1,0.25,0xffa2091b);
         matrices.translate(0,0,0.65);
         font.draw(words,-width*0.5f,-4,0xffffead5,false,matrices.peek().getPositionMatrix(),
                 buffers,TextRenderer.TextLayerType.NORMAL,0,LightmapTextureManager.MAX_LIGHT_COORDINATE);
