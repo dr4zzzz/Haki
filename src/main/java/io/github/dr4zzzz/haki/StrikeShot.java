@@ -1,7 +1,6 @@
 package io.github.dr4zzzz.haki;
 
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.*;
 
@@ -42,43 +41,5 @@ public final class StrikeShot {
         if (age<0 || weight<=0) return null;
         float pull=Ritual.ease((age-1.5f)/6);
         return new Shot(aim,yaw,pitch,distance*(0.90f+0.10f*pull),age,weight);
-    }
-
-    // One white exposure, then a dark crimson afterimage over the live target.
-    static void impact(DrawContext draw,float delta) {
-        if (!Ritual.flash) return;
-        Shot shot=current(delta);
-        if (shot==null || shot.age>=2.25f) return;
-        int w=draw.getScaledWindowWidth(), h=draw.getScaledWindowHeight();
-        boolean first=shot.age<1.05f;
-        draw.fill(0,0,w,h,first ? 0xffffffff : 0x6809000b);
-        if (first) {
-            // An angular black fracture splits the white field at the point of contact.
-            int unit=Math.max(1,h/128), x=w/2+unit*6;
-            for (int y=0;y<h;y+=unit*4) {
-                int next=w/2+unit*(int)(6*Math.sin(y/(double)h*13+count)+3*Math.cos(y/(double)h*43));
-                int left=Math.min(x,next), right=Math.max(x,next);
-                draw.fill(left-3*unit,y,right+3*unit,y+4*unit,0xff0c0307);
-                draw.fill(left,y,right+unit,y+3*unit,0xffcb0420);
-                x=next;
-            }
-        }
-        var matrices=draw.getMatrices();
-        matrices.push();
-        matrices.translate(w*0.5f,h*0.5f,0);
-        int extent=(int)Math.hypot(w,h);
-        for (int i=0;i<48;i++) {
-            matrices.push();
-            matrices.multiply(RotationAxis.POSITIVE_Z.rotation((float)(i*Math.PI/24+0.027*Math.sin(i*19+count))));
-            int tip=(int)(h*((first ? 0.17 : 0.26)+0.19*(1+Math.sin(31*i+count))*0.5));
-            int width=Math.max(1,h/(i%3==0 ? 48 : 96));
-            draw.fill(tip,-1,extent,1,0xeb090410);
-            draw.fill(tip+h/10,-width,extent,width,0xdf090410);
-            draw.fill(tip+h/5,-2*width,extent,2*width,0xd4070309);
-            if (i%3!=1) draw.fill(tip+h/16,0,extent,Math.max(1,width/2),
-                    !first && i%2==0 ? 0xfff5e6d7 : 0xffc60823);
-            matrices.pop();
-        }
-        matrices.pop();
     }
 }

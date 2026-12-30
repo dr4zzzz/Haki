@@ -117,6 +117,13 @@ public final class Dominion {
             if (!client.isPaused()) { clock++; rehearse(client); }
             events.removeIf(e -> e.world != client.world || clock >= e.end);
         });
+        WorldRenderEvents.END.register(ctx -> {
+            if (!Ritual.flash || !Ritual.conquering) return;
+            var shot=StrikeShot.current(ctx.tickCounter().getTickDelta(false));
+            if (shot!=null && shot.age()<2.25f) InkFrame.render(shot.age());
+        });
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING
+                .register(client -> InkFrame.close());
         WorldRenderEvents.AFTER_ENTITIES.register(ctx -> {
             if ((events.isEmpty() && demo==null) || ctx.matrixStack()==null || ctx.consumers()==null) return;
             var entry = ctx.matrixStack().peek();
@@ -138,29 +145,6 @@ public final class Dominion {
             for (var e:events) if (e.world == ctx.world() && e.id<0) {
                 bolt(entry,ink,e.pos.subtract(camera),clock-e.born+dt,e.seed);
             }
-            var shot=StrikeShot.current(dt);
-            if (Ritual.flash && shot!=null && shot.age()<2.25f) {
-                // The burst sits behind the struck mob, so its actual silhouette cuts into the ink.
-                var stack=ctx.matrixStack();
-                Vec3d centre=shot.aim().subtract(camera);
-                stack.push();
-                stack.translate(centre.x,centre.y,centre.z);
-                stack.multiply(ctx.camera().getRotation());
-                double depth=-Math.max(0.8,shot.distance()*0.24);
-                var m=stack.peek();
-                boolean first=shot.age()<1.15f;
-                for (int i=0;i<30;i++) {
-                    double a=i*Math.PI/15;
-                    Vec3d dir=new Vec3d(Math.cos(a),Math.sin(a),0);
-                    Vec3d side=new Vec3d(-dir.y,dir.x,0).multiply(0.14+0.08*Math.sin(i*17));
-                    Vec3d base=new Vec3d(0,0,depth);
-                    Vec3d mid=base.add(dir.multiply(0.65));
-                    Vec3d tip=base.add(dir.multiply((first ? 1.68 : 1.35)+0.52*Math.sin(i*7)));
-                    quad(m,ink,base,mid.subtract(side),tip,mid.add(side),
-                            i%3==0 ? 0xff09040c : first ? 0xffffefdf : 0xffdc0824);
-                }
-                stack.pop();
-            }
             for (var e : events) if (e.world == ctx.world() && e.id >= 0) {
                 float age = clock - e.born + dt;
                 if (e.id!=DEMO && age >= 16 && age < 38) {
@@ -180,7 +164,6 @@ public final class Dominion {
             if (events.isEmpty()) return;
             var mc=MinecraftClient.getInstance();
             if (mc.player==null || mc.options.hudHidden) return;
-            StrikeShot.impact(draw,ticks.getTickDelta(false));
             var eye=mc.gameRenderer.getCamera().getPos();
             float alpha=0;
             for (var e:events) {

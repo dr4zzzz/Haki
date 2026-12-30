@@ -49,6 +49,9 @@ public final class Conqueror {
         final ServerWorld world;
         final Vec3d center;
         int due, hits;
+        Vec3d lastContact;
+        int lastTarget;
+        final Map<MobEntity,Integer> lastDamage = new IdentityHashMap<>();
         LinkedHashSet<MobEntity> targets;
         Wave(ServerPlayerEntity player,ServerWorld world,Vec3d center,int due) {
             this.player=player; this.world=world; this.center=center; this.due=due;
@@ -168,31 +171,47 @@ public final class Conqueror {
             }
             if (mobs.isEmpty()) world.playSound(null,c.x,c.y,c.z,STRIKE,SoundCategory.PLAYERS,0.8f,0.76f);
         }
+        MobEntity mob=null;
         while (!w.targets.isEmpty()) {
-            var mob = w.targets.removeFirst();
-            if (!mob.isAlive() || mob.isRemoved() || mob.getWorld()!=world
-                    || mob.squaredDistanceTo(c)>RADIUS*RADIUS) continue;
+            var candidate=w.targets.removeFirst();
+            if (!candidate.isAlive() || candidate.isRemoved() || candidate.getWorld()!=world
+                    || candidate.squaredDistanceTo(c)>RADIUS*RADIUS) continue;
+            mob=candidate;
+            w.targets.add(mob); // rotate to the tail, preserving the initial health order
+            w.lastContact=mob.getPos();
+            w.lastTarget=mob.getId();
+            break;
+        }
+        // No cast targets at all: don't manufacture shots. If the final mob died,
+        // finish the four beats visually at its last position, without extra damage.
+        if (w.lastContact==null) return true;
+        double x=w.lastContact.x, floor=w.lastContact.y, z=w.lastContact.z;
+        double y=mob==null ? floor+0.6 : mob.getBodyY(0.55);
+        send(world,c,new Cue(~w.player.getId(),w.lastTarget,x,floor,z));
+        var ground=world.getBlockState(BlockPos.ofFloored(x,floor-0.08,z));
+        if (!ground.isAir() && ground.getFluidState().isEmpty()) {
+            world.spawnParticles(new BlockStateParticleEffect(ParticleTypes.BLOCK,ground),
+                    x,floor+0.12,z,22,0.46,0.09,0.46,0.18);
+        }
+        if (mob!=null) {
             frozen.merge(mob,tick+STUN,Math::max);
             mob.getNavigation().stop();
             mob.setVelocity(Vec3d.ZERO);
             mob.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS,100,0,false,false,true));
-            double x=mob.getX(), y=mob.getBodyY(0.55), z=mob.getZ();
-            double floor = mob.getY();
-            // Only the opening four contacts carry a camera target.
-            send(world,c,new Cue(~w.player.getId(),w.hits<SHOTS ? mob.getId() : -1,x,floor,z));
-            var ground = world.getBlockState(BlockPos.ofFloored(x,floor-0.08,z));
-            if (!ground.isAir() && ground.getFluidState().isEmpty()) {
-                world.spawnParticles(new BlockStateParticleEffect(ParticleTypes.BLOCK,ground),
-                        x,floor+0.12,z,22,0.46,0.09,0.46,0.18);
-            }
-            // Use normal hurt feedback without spawning a real lightning entity or setting fires.
-            mob.damage(world.getDamageSources().indirectMagic(w.player,w.player),4.0f);
-            float level = w.hits==0 ? 1.55f : w.hits<3 ? 1.12f : w.hits<5 ? 0.80f : 0.46f;
-            world.playSound(null,x,y,z,STRIKE,SoundCategory.PLAYERS,level,pitch(w.hits));
-            world.spawnParticles(ParticleTypes.CRIT,x,y,z,10,0.24,0.3,0.24,0.28);
-            w.due=tick+interval(w.hits++);
-            break;
+            // Short gaps can fall inside the previous hit's vanilla damage cooldown.
+            // Only relax a cooldown matching this wave's own last successful hit.
+            int old=mob.timeUntilRegen;
+            Integer previous=w.lastDamage.get(mob);
+            boolean repeat=previous!=null && old>10 && old==20-(tick-previous);
+            if (repeat) mob.timeUntilRegen=10;
+            if (mob.damage(world.getDamageSources().indirectMagic(w.player,w.player),4.0f))
+                w.lastDamage.put(mob,tick);
+            else if (repeat) mob.timeUntilRegen=old;
         }
-        return w.targets.isEmpty();
+        float level=w.hits==0 ? 1.55f : w.hits<3 ? 1.12f : 0.80f;
+        world.playSound(null,x,y,z,STRIKE,SoundCategory.PLAYERS,level,pitch(w.hits));
+        world.spawnParticles(ParticleTypes.CRIT,x,y,z,10,0.24,0.3,0.24,0.28);
+        w.due=tick+interval(w.hits++);
+        return w.hits>=SHOTS;
     }
 }
