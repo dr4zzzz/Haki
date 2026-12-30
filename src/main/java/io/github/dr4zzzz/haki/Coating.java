@@ -19,7 +19,6 @@ import net.minecraft.util.Identifier;
 public final class Coating {
     public static final Identifier BLADE = Identifier.of("haki", "item/armament");
     private static final Identifier INK = Identifier.of("haki", "textures/entity/ink.png");
-    private static final Identifier EMBER = Identifier.of("haki", "textures/entity/ember.png");
     private static final Map<Integer, Integer> timers = new HashMap<>();
     private static final ModelPart[] parts = new ModelPart[8 * 16];
     private static final Identifier FLECK = Identifier.of("haki", "textures/entity/fleck.png");
@@ -36,7 +35,12 @@ public final class Coating {
         ClientPlayNetworking.registerGlobalReceiver(Armament.State.ID, (state, ctx) ->
             ctx.client().execute(() -> {
                 if (state.remaining() <= 0) timers.remove(state.entityId());
-                else timers.put(state.entityId(), state.remaining());
+                else {
+                    timers.put(state.entityId(), state.remaining());
+                    var local = ctx.client().player;
+                    if (local != null && local.getId() == state.entityId() && state.remaining() == KnotItem.DURATION)
+                        Ritual.begin(local);
+                }
             }));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> timers.clear());
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -73,15 +77,15 @@ public final class Coating {
         // Reconstruct the stage from the server timer so new observers see the right frame.
         int elapsed = Math.max(0, KnotItem.DURATION - timers.get(player.getId()));
         int frame = Math.min(15, elapsed * 16 / 20);
+        paint(pose, left, slim, sleeve, matrices, buffers, light, elapsed, frame);
+    }
+
+    static void paint(ModelPart pose, boolean left, boolean slim, boolean sleeve, MatrixStack matrices,
+                      VertexConsumerProvider buffers, int light, int elapsed, int frame) {
         ModelPart shell = part(left, slim, sleeve, frame);
         shell.copyTransform(pose);
         shell.render(matrices, buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(INK)),
                 light, OverlayTexture.DEFAULT_UV);
-        int step = (player.age / 3) % 8;
-        int brightness = 148 + 12 * Math.abs(4 - step);
-        shell.render(matrices, buffers.getBuffer(RenderLayer.getEntityTranslucentEmissive(EMBER)),
-                LightmapTextureManager.MAX_LIGHT_COORDINATE, OverlayTexture.DEFAULT_UV,
-                (brightness << 24) | 0xffffff);
         stream(pose, matrices, buffers, left, slim, elapsed, frame);
     }
 
@@ -92,16 +96,16 @@ public final class Coating {
         pose.rotate(matrices);
         float center = (left ? 1 : -1) * (slim ? 0.5f : 1f);
         var vertices = buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(FLECK));
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < 2; i++) {
             int seed = i * 37 + (left ? 7 : 0);
             int phase = (elapsed + seed) % 18;
-            if (i >= 3 && elapsed > 18 + i % 6) continue;
+            if (phase >= 13) continue;
             float progress = phase / 18f;
             double angle = seed * 2.39 + (left ? 1 : -1) * phase * 0.14;
             float radius = 2.42f + progress * (0.55f + i % 3 * 0.3f);
             float y = 9.8f - Math.min(12, 2 + frame) * progress;
             float size = (0.36f + (seed % 5) * 0.095f) * (1f - progress * 0.68f);
-            int color = i == 1 && phase < 3 ? 0xff690b18 : (i % 2 == 0 ? 0xff07070a : 0xff17171b);
+            int color = i == 0 ? 0xff690b16 : 0xff470810;
             matrices.push();
             matrices.translate((center + Math.cos(angle) * (radius - (slim ? 0.5f : 0f))) / 16, y / 16,
                     Math.sin(angle) * radius / 16);

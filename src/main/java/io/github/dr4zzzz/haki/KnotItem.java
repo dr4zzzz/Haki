@@ -26,23 +26,27 @@ final class KnotItem extends Item {
                 .formatted(Formatting.GRAY));
     }
 
-    @Override
-    public TypedActionResult<ItemStack> use(World world, PlayerEntity player, Hand hand) {
-        ItemStack stack = player.getStackInHand(hand);
-        if (Haki.charge(stack) != Haki.MAX) return TypedActionResult.pass(stack);
-        if (player instanceof ServerPlayerEntity server) {
+    static void activate(ServerPlayerEntity server) {
+        if (!server.isAlive() || server.isSpectator()) return;
+        if (Armament.active(server) || server.getItemCooldownManager().isCoolingDown(Haki.KNOT)) {
+            server.sendMessage(Text.translatable("haki.busy"), true);
+            return;
+        }
+        var inventory = server.getInventory();
+        for (int i = 0; i < inventory.size(); i++) {
+            var stack = inventory.getStack(i);
+            if (!stack.isOf(Haki.KNOT) || Haki.charge(stack) != Haki.MAX) continue;
             Haki.setCharge(stack, 0);
-            player.getInventory().markDirty();
-            player.getItemCooldownManager().set(this, DURATION);
+            inventory.markDirty();
+            server.getItemCooldownManager().set(Haki.KNOT, DURATION);
             server.addStatusEffect(new StatusEffectInstance(StatusEffects.STRENGTH, DURATION, 0, false, false, true));
             server.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, DURATION, 0, false, false, true));
-            world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_WARDEN_SONIC_BOOM,
+            server.getWorld().playSound(null, server.getBlockPos(), SoundEvents.ENTITY_WARDEN_SONIC_BOOM,
                     SoundCategory.PLAYERS, 0.45f, 1.5f);
-            ((ServerWorld) world).spawnParticles(ParticleTypes.CRIT, player.getX(), player.getBodyY(0.5),
-                    player.getZ(), 32, 0.4, 0.5, 0.4, 0.35);
             Armament.start(server, DURATION);
-            Haki.notifyPlayer(server, player, Haki.MAX, 0);
+            Haki.notifyPlayer(server, server, Haki.MAX, 0);
+            return;
         }
-        return TypedActionResult.success(stack, world.isClient());
+        server.sendMessage(Text.translatable("haki.empty"), true);
     }
 }

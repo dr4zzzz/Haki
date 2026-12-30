@@ -1,10 +1,15 @@
 {
   "item.haki.knot": "Willpower Knot",
   "haki.charge": "Willpower %s / %s",
-  "haki.ready": "Right-click for 30s of Armament",
+  "haki.ready": "Ready • Use Activate Armament (Controls)",
   "haki.carry": "Carry it and defeat mobs to charge",
   "haki.full": "Knot charged",
   "haki.active": "Armament Haki",
   "haki.gain": "Willpower +%s",
-  "subtitles.haki.impact": "Armament strikes"
+  "subtitles.haki.impact": "Armament strikes",
+  "key.haki.activate": "Activate Armament",
+  "key.haki.scene": "Toggle sword kneeling animation",
+  "category.haki": "Haki",
+  "haki.empty": "You need a fully charged knot",
+  "haki.busy": "Armament is already active"
 }

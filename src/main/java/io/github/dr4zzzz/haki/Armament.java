@@ -20,7 +20,15 @@ final class Armament {
         public Id<State> getId() { return ID; }
     }
 
+    record Activate() implements CustomPayload {
+        static final Id<Activate> ID = new Id<>(Identifier.of("haki", "activate"));
+        public Id<Activate> getId() { return ID; }
+    }
+
     static void init() {
+        PayloadTypeRegistry.playC2S().register(Activate.ID, PacketCodec.unit(new Activate()));
+        ServerPlayNetworking.registerGlobalReceiver(Activate.ID, (payload, ctx) ->
+            ctx.server().execute(() -> KnotItem.activate(ctx.player())));
         SwordImpact.init();
         PayloadTypeRegistry.playS2C().register(State.ID, State.CODEC);
         EntityTrackingEvents.START_TRACKING.register((entity, viewer) -> {

@@ -4,7 +4,10 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "ArmMixin",
-    "SwordMixin"
+    "SwordMixin",
+    "CameraMixin",
+    "HandMixin",
+    "PoseMixin"
   ],
   "injectors": {
     "defaultRequire": 1
