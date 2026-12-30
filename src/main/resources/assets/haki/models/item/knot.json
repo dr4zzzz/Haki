@@ -1,4 +1,26 @@
 {
   "parent": "minecraft:item/generated",
-  "textures": { "layer0": "minecraft:item/lead" }
+  "textures": {
+    "layer0": "haki:item/knot"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "custom_model_data": 1
+      },
+      "model": "haki:item/knot1"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 2
+      },
+      "model": "haki:item/knot2"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 3
+      },
+      "model": "haki:item/knot3"
+    }
+  ]
 }

@@ -3,9 +3,11 @@ Minecraft Haki Mod – Fabric 1.21.1
 
 ## First test
 
-Use a crafting table. Place four strings above, below, left and right of the empty centre. The Empty Knot currently uses the vanilla lead texture. You can also use `/give @s haki:knot` with cheats enabled.
+Use a crafting table. Place four strings above, below, left and right of the empty centre. You can also use `/give @s haki:knot` with cheats enabled.
 
-Willpower collection, Armament and combat effects are planned.
+Carry the knot in any player inventory slot. Killing a hostile mob adds 10 willpower and other mobs give 5. The fullest incomplete knot gets the charge. Check its tooltip for progress. At 100, hold it and right-click to spend the charge on 30 seconds of Strength I and Resistance I. The knot can recharge during its cooldown.
+
+For a quick test, give yourself a nearly full knot with `/give @s haki:knot[haki:willpower=95,minecraft:custom_model_data=2]`. Kill a cow, check the gold meter and activate the knot. Try saving and reloading with a partial charge.
 
 ## Windows development
 

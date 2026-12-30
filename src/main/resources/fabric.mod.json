@@ -7,6 +7,9 @@
   "entrypoints": {
     "main": [
       "io.github.dr4zzzz.haki.Haki"
+    ],
+    "client": [
+      "io.github.dr4zzzz.haki.HakiClient"
     ]
   },
   "depends": {

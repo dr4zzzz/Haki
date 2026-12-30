@@ -1,3 +1,9 @@
 {
-  "item.haki.knot": "Empty Knot"
+  "item.haki.knot": "Willpower Knot",
+  "haki.charge": "Willpower %s / %s",
+  "haki.ready": "Right-click for 30s of Armament",
+  "haki.carry": "Carry it and defeat mobs to charge",
+  "haki.full": "Knot charged",
+  "haki.active": "Armament Haki",
+  "haki.gain": "Willpower +%s"
 }
