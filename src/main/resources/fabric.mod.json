@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "haki",
+  "name": "Haki",
+  "version": "${version}",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "io.github.dr4zzzz.haki.Haki"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.14",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
