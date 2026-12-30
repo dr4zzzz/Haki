@@ -22,6 +22,7 @@ public final class Ritual {
     public static final int END = 69;
     static boolean flash = true;
     private static boolean enabled = true;
+    public static boolean conquering;
     public static float facing;
     public static int side;
 
@@ -32,23 +33,28 @@ public final class Ritual {
 
     static void init() {
         var activate = key("activate", GLFW.GLFW_KEY_H);
+        var conquer = key("conquer", GLFW.GLFW_KEY_J);
         var impact = key("flash", GLFW.GLFW_KEY_UNKNOWN);
         var toggle = key("scene", GLFW.GLFW_KEY_K);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             var p = client.player;
             if (actor != null && (p != actor || p.age-start >= END || !eligible(p)
-                    || !Coating.active(p) || p.squaredDistanceTo(origin) > 0.025
+                    || (!conquering && !Coating.active(p)) || p.squaredDistanceTo(origin) > 0.025
                     || client.options.attackKey.isPressed() || client.options.useKey.isPressed()
                     || p.hurtTime > 0 || client.currentScreen != null)) actor = null;
             if (p == null || client.currentScreen != null) return;
             while (toggle.wasPressed()) {
                 enabled = !enabled;
                 actor = null;
-                p.sendMessage(Text.literal("Armament animation " + (enabled ? "on" : "off")), true);
+                p.sendMessage(Text.literal("Haki animation " + (enabled ? "on" : "off")), true);
             }
             while (impact.wasPressed()) {
                 flash = !flash;
                 p.sendMessage(Text.literal("Armament impact flash " + (flash ? "on" : "off")), true);
+            }
+            while (conquer.wasPressed()) {
+                if (ClientPlayNetworking.canSend(Conqueror.Cast.ID))
+                    ClientPlayNetworking.send(new Conqueror.Cast());
             }
             while (activate.wasPressed()) {
                 if (actor != null && !KnotItem.training(p)) actor = null;
@@ -65,7 +71,13 @@ public final class Ritual {
     }
 
     static void begin(ClientPlayerEntity p) {
+        begin(p, false);
+    }
+
+    static void begin(ClientPlayerEntity p, boolean conquer) {
+        actor = null;
         if (!enabled || !eligible(p)) return;
+        conquering = conquer;
         actor = p;
         start = p.age;
         origin = p.getPos();

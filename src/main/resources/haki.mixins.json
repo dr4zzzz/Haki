@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "io.github.dr4zzzz.haki.stun",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "MobMixin",
+    "MotionMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

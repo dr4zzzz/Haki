@@ -27,6 +27,7 @@ public final class HakiClient implements ClientModInitializer {
     public void onInitializeClient() {
         Coating.init();
         Ritual.init();
+        Dominion.init();
         ClientPlayNetworking.registerGlobalReceiver(Haki.Pulse.ID, (pulse, context) ->
             context.client().execute(() -> {
                 var player = context.client().player;
@@ -48,7 +49,7 @@ public final class HakiClient implements ClientModInitializer {
             var p = MinecraftClient.getInstance().player;
             if (Ritual.playing(p)) {
                 float t = Ritual.time(counter.getTickDelta(false));
-                if (Ritual.flash && t >= Ritual.IMPACT && t < Ritual.IMPACT + 1)
+                if (Ritual.flash && !Ritual.conquering && t >= Ritual.IMPACT && t < Ritual.IMPACT + 1)
                     Knight.impact(draw, p, t);
                 return;
             }

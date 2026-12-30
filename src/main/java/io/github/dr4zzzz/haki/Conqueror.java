@@ -1,0 +1,125 @@
+package io.github.dr4zzzz.haki;
+
+import java.util.*;
+import net.fabricmc.fabric.api.event.lifecycle.v1.*;
+import net.fabricmc.fabric.api.networking.v1.*;
+import net.minecraft.entity.effect.*;
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.codec.*;
+import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.particle.ParticleTypes;
+import net.minecraft.registry.*;
+import net.minecraft.registry.tag.ItemTags;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.*;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.*;
+
+public final class Conqueror {
+    static final int RADIUS = 10, RELEASE = 38, STUN = 20;
+    private static final Identifier SOUND_ID = Identifier.of("haki","strike");
+    private static final SoundEvent STRIKE = SoundEvent.of(SOUND_ID);
+    private static final Map<UUID,Wave> pending = new HashMap<>();
+    private static final Map<UUID,Integer> cooldown = new HashMap<>();
+    private static final Map<MobEntity,Integer> frozen = new IdentityHashMap<>();
+    private record Wave(ServerPlayerEntity player, ServerWorld world, Vec3d center, int due) {}
+
+    record Cast() implements CustomPayload {
+        static final Id<Cast> ID = new Id<>(Identifier.of("haki","conquer"));
+        public Id<Cast> getId() { return ID; }
+    }
+    // An entity id identifies the kneeling player. Negative ids mark lightning contacts.
+    record Cue(int id, double x, double y, double z) implements CustomPayload {
+        static final Id<Cue> ID = new Id<>(Identifier.of("haki","domain"));
+        static final PacketCodec<RegistryByteBuf,Cue> CODEC = PacketCodec.tuple(
+                PacketCodecs.VAR_INT, Cue::id, PacketCodecs.DOUBLE, Cue::x,
+                PacketCodecs.DOUBLE, Cue::y, PacketCodecs.DOUBLE, Cue::z, Cue::new);
+        public Id<Cue> getId() { return ID; }
+    }
+
+    static void init() {
+        Registry.register(Registries.SOUND_EVENT,SOUND_ID,STRIKE);
+        PayloadTypeRegistry.playC2S().register(Cast.ID,PacketCodec.unit(new Cast()));
+        PayloadTypeRegistry.playS2C().register(Cue.ID,Cue.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Cast.ID,(packet,ctx) ->
+                ctx.server().execute(() -> cast(ctx.player())));
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            int tick = server.getTicks();
+            frozen.entrySet().removeIf(e -> e.getKey().isRemoved() || tick >= e.getValue());
+            cooldown.values().removeIf(end -> tick >= end);
+            pending.values().removeIf(w -> {
+                if (!w.player.isAlive() || w.player.isRemoved() || w.player.getWorld()!=w.world) return true;
+                if (tick < w.due) return false;
+                strike(w,tick);
+                return true;
+            });
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            pending.clear(); cooldown.clear(); frozen.clear();
+        });
+    }
+
+    public static boolean stunned(MobEntity mob) {
+        return !mob.getWorld().isClient() && frozen.containsKey(mob);
+    }
+
+    private static void cast(ServerPlayerEntity p) {
+        if (!p.isAlive() || p.isSpectator()) return;
+        if (!p.getMainHandStack().isIn(ItemTags.SWORDS) || !p.isOnGround() || p.hasVehicle()
+                || p.isSneaking() || p.isSleeping() || p.isSwimming()) {
+            p.sendMessage(Text.translatable("haki.sword"),true);
+            return;
+        }
+        int tick = p.getServer().getTicks();
+        if (!KnotItem.training(p)) {
+            if (cooldown.containsKey(p.getUuid())) {
+                p.sendMessage(Text.translatable("haki.wait"),true);
+                return;
+            }
+            var inv = p.getInventory();
+            int slot = 0;
+            while (slot < inv.size() && !(inv.getStack(slot).isOf(Haki.KNOT)
+                    && Haki.charge(inv.getStack(slot)) == Haki.MAX)) slot++;
+            if (slot == inv.size()) {
+                p.sendMessage(Text.translatable("haki.empty"),true);
+                return;
+            }
+            Haki.setCharge(inv.getStack(slot),0);
+            inv.markDirty();
+            cooldown.put(p.getUuid(),tick+KnotItem.DURATION);
+        }
+        var world = (ServerWorld)p.getWorld();
+        Vec3d c = p.getPos();
+        pending.put(p.getUuid(),new Wave(p,world,c,tick+RELEASE));
+        send(world,c,new Cue(p.getId(),c.x,c.y,c.z));
+        world.playSound(null,c.x,c.y,c.z,SoundEvents.ENTITY_WARDEN_SONIC_CHARGE,
+                SoundCategory.PLAYERS,0.75f,1.36f);
+    }
+
+    private static void send(ServerWorld world,Vec3d center,Cue cue) {
+        for (var viewer : PlayerLookup.around(world,center,48))
+            if (ServerPlayNetworking.canSend(viewer,Cue.ID)) ServerPlayNetworking.send(viewer,cue);
+    }
+
+    private static void strike(Wave w,int tick) {
+        Vec3d c = w.center;
+        var world = w.world;
+        world.playSound(null,c.x,c.y,c.z,STRIKE,SoundCategory.PLAYERS,1.5f,0.87f);
+        int cracks = 0;
+        for (var mob : world.getEntitiesByClass(MobEntity.class,new Box(c,c).expand(RADIUS+1),
+                m -> m.isAlive() && m.squaredDistanceTo(c) <= RADIUS*RADIUS)) {
+            frozen.put(mob,tick+STUN);
+            mob.getNavigation().stop();
+            mob.setVelocity(Vec3d.ZERO);
+            mob.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS,100,0,false,false,true));
+            double x=mob.getX(), y=mob.getBodyY(0.55), z=mob.getZ();
+            send(world,c,new Cue(-1,x,y,z));
+            if (cracks++ < 4) world.playSound(null,x,y,z,SoundEvents.ENTITY_LIGHTNING_BOLT_IMPACT,
+                    SoundCategory.PLAYERS,0.36f,0.78f+world.random.nextFloat()*0.28f);
+            world.spawnParticles(ParticleTypes.CRIT,x,y,z,10,0.24,0.3,0.24,0.28);
+        }
+    }
+}

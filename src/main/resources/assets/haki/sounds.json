@@ -8,5 +8,11 @@
         "volume": 0.95
       }
     ]
+  },
+  "strike": {
+    "subtitle": "subtitles.haki.strike",
+    "sounds": [
+      "haki:strike"
+    ]
   }
 }

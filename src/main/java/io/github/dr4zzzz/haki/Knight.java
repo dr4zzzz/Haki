@@ -109,7 +109,7 @@ public final class Knight {
             skin(place(box(id+"s",left?48:40,left?48:32,offset,-2,-2,w,12,4,0.25f),
                     ax,ay,z,pitch),player,m,buffers,light,silhouette);
             float progress = (t-(sword ? 35 : 37))/(sword ? 19 : 18);
-            if (!silhouette && progress >= 0) {
+            if (!Ritual.conquering && !silhouette && progress >= 0) {
                 Coating.paint(arm,left,slim,true,m,buffers,light,(int)t,
                         Math.min(15,(int)(progress*15)));
                 m.push();
@@ -152,7 +152,7 @@ public final class Knight {
         MinecraftClient.getInstance().getItemRenderer().renderItem(player.getMainHandStack(),
                 ModelTransformationMode.NONE,light,OverlayTexture.DEFAULT_UV,m,buffers,player.getWorld(),0);
         m.pop();
-        current(m,buffers,(t-13)/22f,16,16,1.8f,1.1f,0);
+        if (!Ritual.conquering) current(m,buffers,(t-13)/22f,16,16,1.8f,1.1f,0);
         m.pop();
     }
 
