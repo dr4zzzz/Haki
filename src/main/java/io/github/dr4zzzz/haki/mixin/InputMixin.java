@@ -12,7 +12,8 @@ import net.minecraft.client.input.*;
 abstract class InputMixin {
     @Inject(method="tick",at=@At("TAIL"))
     private void haki$still(boolean slow,float factor,CallbackInfo ci) {
-        if (!Ritual.locked(MinecraftClient.getInstance().player)) return;
+        if (!Ritual.locked(MinecraftClient.getInstance().player)
+                && !io.github.dr4zzzz.haki.LeapClient.holding()) return;
         Input keys = (Input)(Object)this;
         keys.movementForward = keys.movementSideways = 0;
         keys.pressingForward = keys.pressingBack = keys.pressingLeft = keys.pressingRight = false;

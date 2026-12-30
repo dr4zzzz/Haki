@@ -72,8 +72,8 @@ public final class Ritual {
             var p = client.player;
             if (actor != null && (p != actor || p.age-start >= duration() || !p.isAlive()
                     || p.isSpectator() || client.world != sceneWorld || p.squaredDistanceTo(origin)>9)) clear();
-            if (locked(p)) {
-                steady(p);
+            if (locked(p) || LeapClient.holding()) {
+                if (locked(p)) steady(p);
                 // Drain queued actions instead of replaying them at the end.
                 while (toggle.wasPressed()) {}
                 while (impact.wasPressed()) {}

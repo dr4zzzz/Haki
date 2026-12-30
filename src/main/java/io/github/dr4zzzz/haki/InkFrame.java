@@ -39,7 +39,7 @@ final class InkFrame {
             // of shadow edges so the mob silhouette survives under low light.
             paper=max(paper,smoothstep(0.075,0.16,c-lo));
             paper*=1.0-smoothstep(0.085,0.22,hi-c);
-            colour=vec4(vec3(paper),1.0);
+            colour=vec4(vec3(step(0.5,paper)),1.0);
         }
         """;
     private static int program, vao, copy, width, height, ageLoc, originLoc;
