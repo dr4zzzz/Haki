@@ -23,16 +23,17 @@ import net.minecraft.world.RaycastContext;
 /** The airborne mace is a rendering of a cast. No item stack ever leaves inventory. */
 final class Skyfall {
     static final int BEGIN=0, KEEP=1, CANCEL=2, FIRE=3;
-    static final int OFF=0, CHARGE=1, AIM=2, THROW=3, RISE=4, HANG=5, FALL=6,
-            HIT=7, RETURN=8, CATCH=9, MISS=10;
+    static final int OFF=0, CHARGE=1, AIM=2, THROW=3, DIRECT=4, RISE=5, HANG=6, FALL=7,
+            HIT=8, RETURN=9, CATCH=10, MISS=11;
     static final int WINDUP=26, RANGE=32, ALTITUDE=64;
-    static final float DAMAGE=18f;
+    static final float DAMAGE=18f, FIRST_HIT=5f;
+    static final int FLIGHT=6;
     record Input(int action,int target) implements CustomPayload {
-        static final Id<Input> ID=new Id<>(Identifier.of("haki","sky_input"));
+        static final Id<Input> ID=new Id<>(Identifier.of("haki","sky_input_v2"));
         public Id<Input> getId(){return ID;}
     }
     record Frame(int owner,int stage,int target,double x,double y,double z) implements CustomPayload {
-        static final Id<Frame> ID=new Id<>(Identifier.of("haki","sky_frame"));
+        static final Id<Frame> ID=new Id<>(Identifier.of("haki","sky_frame_v2"));
         public Id<Frame> getId(){return ID;}
         int phase(){return stage & 15;}
         int tick(){return stage >>> 4;}
@@ -100,8 +101,8 @@ final class Skyfall {
     private static boolean open(ServerPlayerEntity p,LivingEntity e){
         if(!visible(p,e) || e instanceof ServerPlayerEntity && !p.getServer().isPvpEnabled()) return false;
         var world=p.getWorld();
-        Vec3d start=releasePoint(p),foot=e.getPos(),point=start;
-        if(!clear(p,p.getEyePos(),start)) return false;
+        Vec3d release=releasePoint(p),foot=e.getPos(),start=contact(e,release),point=start;
+        if(!clear(p,p.getEyePos(),release) || !clear(p,release,start)) return false;
         for(int k=1;k<=11;k++){
             Vec3d next=rise(start,foot,k);
             var cell=BlockPos.ofFloored(next);
@@ -145,10 +146,16 @@ final class Skyfall {
             return last;
         }
     }
-    // Preflight, the visible launch and collision checks share this left-side origin.
+    // Release from the throwing shoulder. Both the reticle and flight use
+    // the same origin, including when the player's main hand is the left.
     private static Vec3d releasePoint(PlayerEntity p){
-        return p.getEyePos().add(Vec3d.fromPolar(0,p.getYaw()).multiply(.48))
-                .add(Vec3d.fromPolar(0,p.getYaw()-90).multiply(.26)).add(0,.35,0);
+        double h=p.getMainArm()==Arm.RIGHT?1:-1;
+        return p.getEyePos().add(Vec3d.fromPolar(0,p.getYaw()).multiply(.65))
+                .add(Vec3d.fromPolar(0,p.getYaw()+90).multiply(.21*h)).add(0,-.09,0);
+    }
+    private static Vec3d contact(LivingEntity victim,Vec3d from){
+        Box b=victim.getBoundingBox();
+        return b.contains(from)?from:b.raycast(from,b.getCenter()).orElse(b.getCenter());
     }
     static Vec3d grip(PlayerEntity p){
         double hand=p.getMainArm()==Arm.RIGHT?1:-1;
@@ -202,7 +209,7 @@ final class Skyfall {
             if(p.isRemoved() || !p.isAlive() || p.isSpectator() || p.getWorld()!=world) return false;
             tick++;
             if(phase<=THROW && !held()) return false;
-            if(phase>=RISE && phase<=FALL && !held()){miss();return true;}
+            if(phase>=DIRECT && phase<=FALL && !held()){miss();return true;}
             if(phase<=AIM){
                 at=grip(p);
                 if(--lease<=0) return false;
@@ -220,8 +227,11 @@ final class Skyfall {
                 }
                 return true;
             }
+            if(phase==RISE && !allowed(target)){
+                target=null;enter(RETURN);return true;
+            }
             if(phase>=THROW && phase<=FALL && (!allowed(target)
-                    || (phase>=RISE && target.getPos().squaredDistanceTo(anchor)>24*24))){
+                    || (phase>=DIRECT && target.getPos().squaredDistanceTo(anchor)>24*24))){
                 if(phase==THROW) return false;
                 miss();return true;
             }
@@ -232,11 +242,27 @@ final class Skyfall {
                         at=releasePoint(p);
                         anchor=target.getPos();
                         if(!clear(p,p.getEyePos(),at)) return false;
+                        enter(DIRECT);
+                    }
+                }
+                case DIRECT -> {
+                    // A stationary target gets a straight, constant-speed shot. Re-aim
+                    // the remaining segment at a moving target without adding loft.
+                    Vec3d end=contact(target,at);
+                    Vec3d next=at.lerp(end,1.0/(FLIGHT+1-tick));
+                    if(!move(next)) break;
+                    if(tick==FLIGHT){
+                        if(!target.getBoundingBox().expand(.01).contains(at)
+                                || !target.damage(world.getDamageSources().indirectMagic(p,p),FIRST_HIT)){
+                            miss();break;
+                        }
+                        anchor=target.getPos();
                         enter(RISE);
                     }
                 }
                 case RISE -> {
-                    if(move(rise(start,target.getPos(),tick)) && tick==11) enter(HANG);
+                    // One beat of contact before the upward rebound.
+                    if(tick>1 && move(rise(start,target.getPos(),tick-1)) && tick==12) enter(HANG);
                 }
                 case HANG -> {
                     if(move(target.getPos().add(0,ALTITUDE+.16*Math.sin(tick*Math.PI/10),0)) && tick==20){
@@ -248,7 +274,7 @@ final class Skyfall {
                     Vec3d foot=target.getPos().add(0,.08,0);
                     if(!move(start.lerp(foot,.08*u+.92*u*u))) break;
                     if(tick==8){
-                        if(!allowed(target) || !target.damage(world.getDamageSources().indirectMagic(p,p),DAMAGE)){
+                        if(!allowed(target) || !target.damage(world.getDamageSources().indirectMagic(p,p),DAMAGE-FIRST_HIT)){
                             miss();break;
                         }
                         enter(HIT);
