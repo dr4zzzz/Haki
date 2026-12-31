@@ -112,11 +112,10 @@ final class Skyfall {
         }
         if(c.phase>AIM) return;
         if(in.action==KEEP){c.lease=45;return;}
-        if(in.action==FIRE && c.phase==AIM && c.held()){
-            LivingEntity t=pick(p);
-            if(t!=null && t.getId()==in.target && c.allowed(t)){
-                c.target=t;c.enter(THROW);return;
-            }
+        if(in.action==FIRE && c.phase==AIM && c.held() && c.requested==-1 && in.target>=0){
+            // The look packet for this click can arrive after the custom payload.
+            c.requested=in.target;
+            return;
         }
         c.lease=0;
     }
@@ -125,7 +124,7 @@ final class Skyfall {
         final ServerPlayerEntity p;
         final ServerWorld world;
         final ItemStack weapon;
-        int phase=CHARGE,tick=0,lease=45;
+        int phase=CHARGE,tick=0,lease=45,requested=-1;
         LivingEntity target;
         Vec3d at,start,anchor;
         Cast(ServerPlayerEntity p){
@@ -152,9 +151,15 @@ final class Skyfall {
             if(p.isRemoved() || !p.isAlive() || p.isSpectator() || p.getWorld()!=world) return false;
             tick++;
             if(phase<=THROW && !held()) return false;
+            if(phase>=RISE && phase<=FALL && !held()){miss();return true;}
             if(phase<=AIM){
                 at=grip(p);
                 if(--lease<=0) return false;
+                if(requested>=0){
+                    LivingEntity hit=pick(p);
+                    if(hit==null || hit.getId()!=requested || !allowed(hit)) return false;
+                    target=hit;enter(THROW);return true;
+                }
                 if(phase==CHARGE && tick>=WINDUP){enter(AIM);play(Conqueror.STRIKE,1.18f,.78f);}
                 return true;
             }
@@ -167,13 +172,15 @@ final class Skyfall {
                 case THROW -> {
                     at=grip(p);
                     if(tick>=6){
+                        at=at.add(0,.53,0);
                         anchor=target.getPos();
                         if(!clear(p,p.getEyePos(),at)) return false;
                         enter(RISE);play(breach,1.3f,1.07f);
                     }
                 }
                 case RISE -> {
-                    double u=tick/11.0, horizontal=u*u*(3-2*u);
+                    double u=tick/11.0, side=Math.max(0,(tick-2)/9.0);
+                    double horizontal=side*side*(3-2*side);
                     Vec3d peak=target.getPos().add(0,32,0);
                     Vec3d to=start.lerp(peak,horizontal);
                     to=new Vec3d(to.x,start.y+(peak.y-start.y)*(1-Math.pow(1-u,2.4)),to.z);
@@ -201,9 +208,10 @@ final class Skyfall {
                     Vec3d hand=grip(p);
                     if(hand.squaredDistanceTo(at)>96*96) return false;
                     double u=tick/12.0;
-                    // The recall is a harmless visual. Retract to the hand if a wall intervenes.
+                    // Recall carries no hitbox or damage. Occluding blocks hide the model
+                    // while the energy projection returns on its original clock.
                     Vec3d to=start.lerp(hand,u*u*(3-2*u)).add(0,Math.sin(u*Math.PI)*2.4,0);
-                    if(!clear(p,at,to) || tick>=12){
+                    if(tick>=12){
                         at=hand;enter(CATCH);play(breach,.48f,.73f);
                     } else at=to;
                 }

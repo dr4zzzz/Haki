@@ -22,7 +22,8 @@ public final class SkyView {
     private static final Map<Integer,Track> tracks=new HashMap<>();
     private static final Map<Integer,Integer> outlines=new HashMap<>();
     private static boolean held;
-    private static int clock,started,choice=-1,kick=-100;
+    private static int clock,started,choice=-1,kick=-100,selectedAt;
+    private static net.minecraft.client.world.ClientWorld scene;
     private static float dim,force;
     private static final RenderLayer INK=RenderLayer.getEntityCutoutNoCull(Identifier.of("haki","textures/entity/fleck.png"));
     private static final class Track {
@@ -30,6 +31,7 @@ public final class SkyView {
         Vec3d previous;
         ItemStack mace;
         int last;
+        float heading;
         final List<Wake> wakes=new ArrayList<>();
         Track(Frame frame,ItemStack stack){
             previous=frame.point(); mace=stack.isOf(Items.MACE)?stack.copy():new ItemStack(Items.MACE);
@@ -48,13 +50,14 @@ public final class SkyView {
         var p=mc.player;
         if(p==null || p.isSpectator() || !p.getMainHandStack().isOf(Items.MACE)
                 || !ClientPlayNetworking.canSend(Input.ID)) return false;
+        if(scene!=mc.world){reset();scene=mc.world;}
         if(!busy() && !Ritual.playing(p) && !p.isUsingItem() && mc.options.useKey.isPressed()){
             held=true;started=clock;
             ClientPlayNetworking.send(new Input(BEGIN,-1));
         }
         return true;
     }
-    public static int color(Entity e){return outlines.getOrDefault(e.getId(),-1);}
+    public static int color(Entity e){return e.getWorld().isClient()?outlines.getOrDefault(e.getId(),-1):-1;}
     private static void reset(){
         tracks.clear();outlines.clear();held=false;dim=force=0;choice=-1;
     }
@@ -74,6 +77,7 @@ public final class SkyView {
     }
     private static void receive(MinecraftClient mc,Frame f){
         if(mc.world==null || mc.player==null) return;
+        if(scene!=mc.world){reset();scene=mc.world;}
         if(f.phase()==OFF){
             tracks.remove(f.owner());
             if(f.owner()==mc.player.getId()) held=false;
@@ -82,9 +86,10 @@ public final class SkyView {
         var source=mc.world.getEntityById(f.owner());
         if(!(source instanceof PlayerEntity user)) return;
         Track t=tracks.computeIfAbsent(f.owner(),id->new Track(f,user.getMainHandStack()));
+        if(t.f==null || f.phase()<=THROW) t.heading=-user.getYaw();
         if(t.f!=null) t.previous=t.f.point();
         t.f=f;t.last=clock;
-        if(f.phase()==RISE && f.tick()==0 || f.phase()==FALL && (f.tick()==3 || f.tick()==5 || f.tick()==7))
+        if((f.phase()==RISE && f.tick()==0) || f.phase()==FALL && (f.tick()==3 || f.tick()==5 || f.tick()==7))
             t.wakes.add(new Wake(f.point(),clock,f.phase()==RISE?1:-1));
         if(f.phase()==HIT && f.tick()==0){
             float power=(float)Math.max(0,1-mc.player.getPos().distanceTo(f.point())/38);
@@ -94,6 +99,7 @@ public final class SkyView {
         }
     }
     private static void tick(MinecraftClient mc){
+        if(scene!=mc.world){reset();scene=mc.world;}
         if(mc.world==null || mc.player==null || !mc.player.isAlive()){reset();return;}
         if(mc.isPaused()) return;
         clock++;
@@ -120,8 +126,10 @@ public final class SkyView {
                 if(e.getId()!=next && !p.canSee(e)) continue;
                 int rgb=0x746665;
                 if(e.getId()==next){
-                    int pulse=(int)(18*Math.sin(clock*.52));
-                    rgb=next==choice?((185+pulse)<<16)|0x071e:0x994149;
+                    if(next!=choice) selectedAt=clock;
+                    float focus=ease((clock-selectedAt+1)/4f);
+                    int red=(int)(116+focus*(69+18*Math.sin(clock*.52)));
+                    rgb=(red<<16)|((int)(102-95*focus)<<8)|(int)(101-71*focus);
                 }
                 outlines.put(e.getId(),rgb);
             }
@@ -173,8 +181,9 @@ public final class SkyView {
         float bend=(float)Math.toRadians(angle);
         float pull=phase==THROW?ease(a/3)*(1-ease((a-3)/3)):0;
         float recoil=phase==CATCH?ease(a/3)*(1-ease((a-3)/5)):0;
-        float x=h*(.56f-weight*.31f+.13f*pull);
-        float y=-.52f+weight*(.36f-.43f*(float)Math.cos(bend))-.08f*recoil;
+        float x=h*(.56f-weight*.18f+.09f*pull);
+        float y=-.52f+weight*(.29f-.43f*(float)Math.cos(bend))-.08f*recoil;
+        if(phase==AIM && a<5) y-=.052f*(1-ease(a/5));
         float z=-.72f+weight*(.25f-.48f*(float)Math.sin(bend))+.16f*pull+.14f*recoil;
         var mc=MinecraftClient.getInstance();
         m.push();
@@ -184,22 +193,31 @@ public final class SkyView {
             m.push();
             m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(h*22));
             m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-42-angle*.24f));
-            m.scale(weight,1,weight);
-            m.translate(h*.3125,-.60,0);
+            m.translate(0,-.6*(1-weight),.38*(1-weight));
+            m.translate(h*.3125,-.68,0);
             if(left) renderer.renderLeftArm(m,buffers,light,p); else renderer.renderRightArm(m,buffers,light,p);
             m.pop();
         }
         if(!t.flying()){
-            m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(h*(-26*weight)));
-            m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-weight*(angle-80)*.56f));
-            m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(h*weight*(25-25*pull+9*recoil)));
-            m.scale(1-.26f*weight,1-.26f*weight,1-.26f*weight);
-            mc.getItemRenderer().renderItem(p,item,left?ModelTransformationMode.FIRST_PERSON_LEFT_HAND:
-                    ModelTransformationMode.FIRST_PERSON_RIGHT_HAND,left,m,buffers,p.getWorld(),light,OverlayTexture.DEFAULT_UV,p.getId());
+            // Blend the pack's actual idle transform into a wrist-pivoted grip.
+            var renderer=mc.getItemRenderer();
+            var mode=left?ModelTransformationMode.FIRST_PERSON_LEFT_HAND:ModelTransformationMode.FIRST_PERSON_RIGHT_HAND;
+            var pose=renderer.getModel(item,p.getWorld(),p,p.getId()).getTransformation().getTransformation(mode);
+            float idle=1-weight;
+            m.translate(h*pose.translation.x*idle,pose.translation.y*idle,pose.translation.z*idle);
+            var rotation=new org.joml.Quaternionf().rotationXYZ(
+                    pose.rotation.x*.0174533f,h*pose.rotation.y*.0174533f,h*pose.rotation.z*.0174533f);
+            var grip=new org.joml.Quaternionf().rotationXYZ(
+                    (80-angle)*.010f,h*(-.42f+.25f*pull),h*(.45f-.61f*pull+.16f*recoil));
+            if(left) grip.rotateY((float)Math.PI);
+            m.multiply(rotation.slerp(grip,weight));
+            m.scale(pose.scale.x*idle+.68f*weight,pose.scale.y*idle+.68f*weight,pose.scale.z*idle+.68f*weight);
+            m.translate(.22*weight,.22*weight,0);
+            renderer.renderItem(p,item,ModelTransformationMode.NONE,false,m,buffers,p.getWorld(),light,OverlayTexture.DEFAULT_UV,p.getId());
             if(phase==AIM || phase==THROW || phase==CHARGE && a>14){
                 var ink=buffers.getBuffer(INK);
-                Vec3d head=new Vec3d(.11*h,.34,-.03);
-                charge(m.peek(),ink,head,new Vec3d(-.06*h,-.04,0),t,a,.65);
+                Vec3d head=new Vec3d(.23,.23,.052*h);
+                charge(m.peek(),ink,head,new Vec3d(-.24,-.24,.048*h),t,a,.85);
             }
         }
         m.pop();
@@ -220,25 +238,40 @@ public final class SkyView {
             boolean first=p==mc.player && mc.options.getPerspective().isFirstPerson();
             if(t.flying()){
                 m.push();
-                m.translate(point.x,point.y,point.z);
+                float raised=switch(phase){
+                    case HIT -> .31f;
+                    case RETURN -> .31f*(1-ease(age/4));
+                    default -> 0;
+                };
+                m.translate(point.x,point.y+raised,point.z);
                 float spin=switch(phase){
                     case RISE -> 360*ease(age/11);
                     case HANG -> 180*ease((age-14)/6);
                     case RETURN -> 180+540*ease(age/12);
                     default -> 180;
                 };
-                m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-p.getYaw()+28));
+                // Keep the flight orientation independent of where the caster looks after release.
+                m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(t.heading+28));
                 m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45+spin));
-                m.scale(1.18f,1.18f,1.18f);
+                float size=phase==RETURN?1.18f-.5f*ease((age-8)/4):
+                        phase==RISE?.68f+.5f*ease(age/3):1.18f;
+                m.scale(size,size,size);
                 mc.getItemRenderer().renderItem(p,t.mace,ModelTransformationMode.NONE,false,m,ctx.consumers(),
                         ctx.world(),LightmapTextureManager.MAX_LIGHT_COORDINATE,OverlayTexture.DEFAULT_UV,p.getId());
                 m.pop();
             }
             var out=ctx.consumers().getBuffer(INK);
             var mat=m.peek();
-            if(!first && (phase==AIM || phase==THROW || phase==CHARGE && age>14)){
+            if(!first && !p.isInvisibleTo(mc.player) && (phase==AIM || phase==THROW || phase==CHARGE && age>14)){
                 Vec3d grip=grip(p).add(p.getLerpedPos(dt).subtract(p.getPos())).subtract(eye);
                 charge(mat,out,grip.add(0,.43,0),grip,t,age,1);
+            }
+            if(phase==RISE && age<4){
+                for(int i=0;i<3;i++){
+                    double q=i*Math.PI*2/3;
+                    fork(mat,out,point,point.add(1.25*Math.cos(q),-2.8,1.25*Math.sin(q)),
+                            i+clock/2,.051*(1-age/4));
+                }
             }
             if(phase==RISE || phase==FALL || phase==RETURN || phase==HANG){
                 Vec3d velocity=t.f.point().subtract(t.previous);
