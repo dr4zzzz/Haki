@@ -22,6 +22,15 @@ public final class Dominion {
     private static final Identifier WHITE = Identifier.of("haki","textures/entity/fleck.png");
     private static final List<Effect> events = new ArrayList<>();
     private static int clock;
+    private static boolean burstEnabled=true;
+    private static final Identifier BURST=texture("burst");
+
+    private static int toggleBurst() {
+        burstEnabled=!burstEnabled;
+        var p=MinecraftClient.getInstance().player;
+        if (p!=null) p.sendMessage(Text.literal(burstEnabled ? "Conqueror’s burst on" : "Conqueror’s original impact"),true);
+        return 1;
+    }
     private record Effect(ClientWorld world,int id,Vec3d pos,int born,int seed,int end) {}
 
     // Local render-only rehearsal. No fake network player or server-side ability.
@@ -86,6 +95,7 @@ public final class Dominion {
     static void init() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,access) -> dispatcher.register(
                 literal("hakitest").executes(c -> preview(false))
+                    .then(literal("burst").executes(c -> toggleBurst()))
                     .then(literal("loop").executes(c -> preview(true)))
                     .then(literal("stop").executes(c -> stopPreview()))));
         ClientPlayNetworking.registerGlobalReceiver(Conqueror.Cue.ID,(cue,ctx) ->
@@ -140,6 +150,17 @@ public final class Dominion {
                 stack.pop();
                 if (age>=16 && age<38)
                     speak(stack,ctx.consumers(),ctx.camera(),at.add(0,1.96,0),age);
+            }
+            // Batch the two crossed sprites for each strike before switching to the bolt layer.
+            if (burstEnabled) {
+                VertexConsumer sprites=null;
+                for (var e:events) {
+                    if (e.world!=ctx.world() || e.id>=0) continue;
+                    int frame=clock-e.born;
+                    if (frame<0 || frame>=8 || e.pos.squaredDistanceTo(camera)>64*64) continue;
+                    if (sprites==null) sprites=ctx.consumers().getBuffer(RenderLayer.getEntityCutoutNoCull(BURST));
+                    burst(entry,sprites,e.pos.subtract(camera),frame,e.seed);
+                }
             }
             var ink = ctx.consumers().getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
             for (var e:events) if (e.world == ctx.world() && e.id<0) {
@@ -415,6 +436,21 @@ public final class Dominion {
         line(m,out,a.subtract(cap),b.add(cap),width);
     }
 
+    private static void burst(MatrixStack.Entry m,VertexConsumer out,Vec3d hit,int frame,int seed) {
+        // Fixed world orientation for the lifetime of each impact. Inset UVs prevent frame bleed.
+        double angle=(seed & 255)*Math.PI/512;
+        double dx=Math.cos(angle)*2.25,dz=Math.sin(angle)*2.25;
+        float top=(frame*32+0.1f)/256f,bottom=(frame*32+31.9f)/256f;
+        for (int i=0;i<2;i++) {
+            Vec3d a=hit.add(-dx,-0.04,-dz), b=hit.add(dx,-0.04,dz);
+            tile(m,out,a.add(0,2.25,0),b.add(0,2.25,0),b,a,
+                    i==0?0f:1f,top,i==0?1f:0f,bottom,0xffffffff);
+            double oldX=dx;
+            dx=-dz;
+            dz=oldX;
+        }
+    }
+
     private static void shock(MatrixStack.Entry m,VertexConsumer out,Vec3d hit,float age,int seed) {
         if (age>=8) return;
         double s=age/8.0, radius=0.15+1.55*(1-(1-s)*(1-s));
@@ -428,7 +464,7 @@ public final class Dominion {
             quad(m,out,base.add(u.multiply(r)),base.add(v.multiply(r)),
                     base.add(v.multiply(inner)),base.add(u.multiply(inner)),
                     i%3==0 ? 0xffea1128 : 0xff10070c);
-            if (i%3==0) {
+            if (!burstEnabled && i%3==0) {
                 Vec3d peak=base.add(u.multiply(r*0.84)).add(0,(0.44+0.22*Math.cos(i))*Math.sin(s*Math.PI),0);
                 line(m,out,base.add(u.multiply(inner*0.55)),peak,0.05*(1-s));
             }
