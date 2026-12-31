@@ -28,7 +28,8 @@ public final class Dominion {
     private static void contact(ClientWorld world,Vec3d pos,int kind,int attacker) {
         if (contacts.size()>=64) contacts.remove(0);
         boolean ground=(kind & SwordImpact.GROUND)!=0;
-        kind &= ~SwordImpact.GROUND;
+        int swing=kind >>> SwordImpact.SWING_SHIFT;
+        kind &= SwordImpact.KIND_MASK;
         Vec3d blade=null,side=null,up=null,forward=null;
         // Snapshot the swing once. Turning or changing slots cannot drag a slash around.
         if ((kind==SwordImpact.CUT || kind==SwordImpact.CRIT)
@@ -42,6 +43,10 @@ public final class Dominion {
             blade=user.getEyePos().add(forward.multiply(reach)).subtract(up.multiply(.18*reach));
             side=side.multiply(reach/44);
             up=up.multiply(reach/44);
+            // Mirror the hand, then shear the diagonal into a horizontal sweep.
+            // The branches and square steps travel with the main stroke.
+            if ((swing & 1)!=0) side=side.multiply(-1);
+            if ((swing & 2)!=0) side=side.subtract(up.multiply(.55));
             forward=forward.multiply(reach);
         }
         contacts.add(new Contact(world,pos,kind,clock,attacker,blade,side,up,forward,ground));
@@ -157,8 +162,8 @@ public final class Dominion {
                 if (world==null) return;
                 contact(world,new Vec3d(hit.x(),hit.y(),hit.z()),hit.kind(),hit.attacker());
                 var player=ctx.client().player;
-                if (player!=null && hit.attacker()==player.getId() && (hit.kind() & ~SwordImpact.GROUND)==SwordImpact.CRIT
-                        && Ritual.flash && !Ritual.conquering && java.util.concurrent.ThreadLocalRandom.current().nextInt(10)==0)
+                if (player!=null && hit.attacker()==player.getId() && (hit.kind() & SwordImpact.KIND_MASK)==SwordImpact.CRIT
+                        && Ritual.flash && !Ritual.conquering && java.util.concurrent.ThreadLocalRandom.current().nextInt(100)<ImpactOptions.chance)
                     TargetFrame.start(world,hit.victim());
             }));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,access) -> dispatcher.register(

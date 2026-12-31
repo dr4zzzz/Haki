@@ -11,7 +11,7 @@ import net.minecraft.util.math.MathHelper;
 import org.slf4j.LoggerFactory;
 import static org.lwjgl.opengl.GL32C.*;
 
-/** Freeze a cutout of the actual victim for two ticks. No world colour enters this pass. */
+/** Freeze a cutout of the actual victim for the selected duration. No world colour enters this pass. */
 public final class TargetFrame {
     private static SimpleFramebuffer mask;
     private static ClientWorld world;
@@ -88,7 +88,7 @@ public final class TargetFrame {
                 glEndQuery(GL_SAMPLES_PASSED);
             }
             captured=show=glGetQueryObjecti(query,GL_QUERY_RESULT)>0;
-            ticks=captured?2:0;
+            ticks=captured?ImpactOptions.duration:0;
             if (!captured) world=null;
         } catch (RuntimeException ex) {
             disabled=true;
@@ -107,6 +107,7 @@ public final class TargetFrame {
         show=false;
         if (InkFrame.outline(mask.getColorAttachment()) && accent) {
             accent=false;
+            if (ImpactOptions.volume==0) return;
             accentSound("entity.lightning_bolt.impact",.85f,1.32f);
             accentSound("entity.generic.explode",.83f,.62f);
         }
@@ -116,7 +117,7 @@ public final class TargetFrame {
         MinecraftClient.getInstance().getSoundManager().play(
                 new net.minecraft.client.sound.PositionedSoundInstance(
                         net.minecraft.util.Identifier.of("minecraft",id),net.minecraft.sound.SoundCategory.PLAYERS,
-                        volume,pitch,net.minecraft.client.sound.SoundInstance.createRandom(),false,0,
+                        volume*ImpactOptions.volume/100f,pitch,net.minecraft.client.sound.SoundInstance.createRandom(),false,0,
                         net.minecraft.client.sound.SoundInstance.AttenuationType.NONE,0,0,0,true));
     }
 

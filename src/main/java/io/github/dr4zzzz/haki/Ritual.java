@@ -89,6 +89,8 @@ public final class Ritual {
     static void init() {
         activate = key("activate", GLFW.GLFW_KEY_H);
         conquer = key("conquer", GLFW.GLFW_KEY_J);
+        ImpactOptions.load();
+        var settings = key("impact_menu", GLFW.GLFW_KEY_I);
         var impact = key("flash", GLFW.GLFW_KEY_UNKNOWN);
         var toggle = key("scene", GLFW.GLFW_KEY_K);
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler,client) -> {
@@ -114,6 +116,7 @@ public final class Ritual {
                 // Drain queued actions instead of replaying them at the end.
                 while (toggle.wasPressed()) {}
                 while (impact.wasPressed()) {}
+                while (settings.wasPressed()) {}
                 while (activate.wasPressed()) {}
                 while (conquer.wasPressed()) {}
                 return;
@@ -122,6 +125,10 @@ public final class Ritual {
                     || client.options.attackKey.isPressed() || client.options.useKey.isPressed()
                     || p.hurtTime>0 || client.currentScreen != null)) clear();
             if (p == null || client.currentScreen != null) return;
+            if (settings.wasPressed()) {
+                client.setScreen(new ImpactOptions());
+                return;
+            }
             while (toggle.wasPressed()) {
                 enabled = !enabled;
                 actor = null;
@@ -129,6 +136,7 @@ public final class Ritual {
             }
             while (impact.wasPressed()) {
                 flash = !flash;
+                ImpactOptions.save();
                 p.sendMessage(Text.literal("Haki impact frames " + (flash ? "on" : "off")), true);
             }
             while (conquer.wasPressed()) {

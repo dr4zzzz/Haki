@@ -19,6 +19,9 @@ public final class SwordImpact {
     private static final Identifier ID = Identifier.of("haki", "impact");
     private static final SoundEvent SOUND = SoundEvent.of(ID);
     static final int CUT=0, FIST=1, BLOCK=2, CRIT=3, GROUND=8;
+    // Upper bits select a swing shared by every observer. Keep damage flags intact.
+    static final int KIND_MASK=7, SWING_SHIFT=4;
+    private static final Map<ServerPlayerEntity,Integer> lastSwing=new WeakHashMap<>();
     record Hit(int attacker,int victim,int kind,double x,double y,double z) implements CustomPayload {
         static final Id<Hit> ID=new Id<>(Identifier.of("haki","armament_hit_v2"));
         static final PacketCodec<RegistryByteBuf,Hit> CODEC=PacketCodec.tuple(
@@ -74,10 +77,17 @@ public final class SwordImpact {
         Hit h=contact.hit;
         var world=contact.world;
         if (user.isRemoved() || user.getWorld()!=world) return;
+        int kind=h.kind & KIND_MASK;
+        if ((kind==CUT || kind==CRIT) && user.getMainHandStack().isIn(net.minecraft.registry.tag.ItemTags.SWORDS)) {
+            Integer previous=lastSwing.get(user);
+            int swing=previous==null ? world.random.nextInt(4) : (previous+1+world.random.nextInt(3))%4;
+            lastSwing.put(user,swing);
+            h=new Hit(h.attacker,h.victim,h.kind | (swing<<SWING_SHIFT),h.x,h.y,h.z);
+        }
         for (var viewer:PlayerLookup.around(world,user.getPos(),48)) {
             if (ServerPlayNetworking.canSend(viewer,Hit.ID)) ServerPlayNetworking.send(viewer,h);
         }
-        boolean crit=(h.kind & ~GROUND)==CRIT;
+        boolean crit=kind==CRIT;
         world.playSound(null,h.x,h.y,h.z,h.kind==BLOCK ? SoundEvents.BLOCK_ANVIL_HIT : SOUND,
                 SoundCategory.PLAYERS,crit?1.35f:h.kind==BLOCK?0.45f:0.82f,
                 crit?0.64f:h.kind==BLOCK?1.6f:0.94f+world.random.nextFloat()*0.1f);

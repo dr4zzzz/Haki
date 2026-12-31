@@ -42,7 +42,7 @@ final class InkFrame {
                 edge=max(edge,abs(solid(p+r*ivec2(i,j))-center));
             // Keep a clean silhouette. Pick out hard texture boundaries on
             // the victim and break up the lit rim with diagonal ink strokes.
-            if(center>0.5 && edge<0.5) {
+            if(age<0.5 && center>0.5 && edge<0.5) {
                 ivec2 hi=textureSize(scene,0)-1;
                 vec3 base=texelFetch(scene,p,0).rgb;
                 float features=0.0;
@@ -97,7 +97,7 @@ final class InkFrame {
     }
 
     static void render(float age) { drawPass(age,0); }
-    static boolean outline(int texture) { return drawPass(0,texture); }
+    static boolean outline(int texture) { return drawPass(ImpactOptions.detail?0:1,texture); }
 
     private static boolean drawPass(float age,int maskTexture) {
         if (failed) return false;
