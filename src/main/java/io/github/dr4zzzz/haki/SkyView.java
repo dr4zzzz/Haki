@@ -30,11 +30,16 @@ public final class SkyView {
         // Ordered server samples. All render passes sample the same segment and fraction.
         final Deque<Frame> pending=new ArrayDeque<>();
         Frame prior;
-        double cursor=-.45, stamp=Double.NaN;
+        int segment=-1;
+        Vec3d control;
+        double cursor=-1.84, stamp=Double.NaN;
         int serial;
         float fraction,chargedAt;
         float time(){return serial+fraction;}
-        float age(){return f.tick()+fraction;}
+        float age(){
+            if(serial==0 && f.phase()==CHARGE && cursor<0) return (float)Math.max(0,f.tick()+cursor);
+            return f.tick()+fraction;
+        }
         float missLift;
         int handLight=-1;
         org.joml.Quaternionf lastFlight,missRotation;
@@ -53,10 +58,16 @@ public final class SkyView {
             Frame next=pending.peekFirst();
             if(next==null || next.phase()==OFF) return f.point();
             Vec3d a=f.point(),b=next.point();
-            var it=pending.iterator();it.next();
-            Frame after=it.hasNext()?it.next():null;
+            // Freeze the outgoing tangent for this segment. Late samples
+            // may guide the next segment, never reshape one already on screen.
+            if(segment!=serial){
+                var it=pending.iterator();it.next();
+                Frame after=it.hasNext()?it.next():null;
+                control=after==null || after.phase()==OFF?b.add(b.subtract(a)):after.point();
+                segment=serial;
+            }
             Vec3d before=prior==null || f.phase()==RISE && f.tick()==0 ? a : prior.point();
-            Vec3d c=after==null || after.phase()==OFF?b.add(b.subtract(a)):after.point();
+            Vec3d c=control;
             return new Vec3d(curve(before.x,a.x,b.x,c.x,fraction),
                     curve(before.y,a.y,b.y,c.y,fraction),curve(before.z,a.z,b.z,c.z,fraction));
         }
@@ -133,7 +144,7 @@ public final class SkyView {
             double elapsed=Double.isNaN(t.stamp)?0:Math.max(0,now-t.stamp);
             t.stamp=now;
             double backlog=t.pending.size()-t.cursor-elapsed;
-            t.cursor+=elapsed*(1+MathHelper.clamp((backlog-1)*.042,-.05,.18));
+            t.cursor+=elapsed*(1+MathHelper.clamp((backlog-1.42)*.018,-.05,.18));
             if(t.pending.size()>10) t.cursor=Math.max(t.cursor,t.pending.size()-2);
             while(t.cursor>=1 && !t.pending.isEmpty()){
                 Frame next=t.pending.removeFirst();
@@ -147,6 +158,8 @@ public final class SkyView {
                 t.prior=t.f;t.f=next;t.cursor--;t.serial++;
                 cue(mc,t,next);
             }
+            if(t.f.phase()<=THROW && mc.world.getEntityById(t.f.owner()) instanceof PlayerEntity user)
+                t.heading=-user.getYaw();
             if(t.pending.isEmpty()) t.cursor=Math.min(t.cursor,0);
             t.fraction=(float)Math.max(t.cursor,0);
         }
@@ -161,6 +174,14 @@ public final class SkyView {
         if(f.phase()==AIM && f.tick()==0){
             t.chargedAt=t.serial;
             sound(mc,f,Conqueror.STRIKE,1.18f,.78f);
+        }
+        if(f.tick()==0){
+            switch(f.phase()){
+                case RISE -> sound(mc,f,Skyfall.breach,1.3f,1.07f);
+                case MISS -> sound(mc,f,Skyfall.breach,.62f,1.35f);
+                case HIT -> sound(mc,f,Skyfall.crush,1.9f,.89f);
+                case CATCH -> sound(mc,f,Skyfall.breach,.48f,.73f);
+            }
         }
         if(f.phase()==FALL && (f.tick()==0 || f.tick()==5))
             sound(mc,f,Skyfall.breach,f.tick()==0?5.6f:3.6f,f.tick()==0?.76f:1.18f);

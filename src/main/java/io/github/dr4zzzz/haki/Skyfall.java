@@ -136,12 +136,8 @@ final class Skyfall {
             return e!=null && e.getWorld()==world && valid(p,e) && p.squaredDistanceTo(e)<64*64
                     && (!(e instanceof ServerPlayerEntity) || p.getServer().isPvpEnabled());
         }
-        void play(SoundEvent sound,float volume,float pitch){
-            world.playSound(null,at.x,at.y,at.z,sound,SoundCategory.PLAYERS,
-                    volume*(.975f+.05f*world.random.nextFloat()),pitch*(.98f+.04f*world.random.nextFloat()));
-        }
         void enter(int next){phase=next; tick=0; start=at;}
-        void miss(){target=null;enter(MISS);play(breach,.62f,1.35f);}
+        void miss(){target=null;enter(MISS);}
         boolean move(Vec3d to){
             if(!world.isChunkLoaded(BlockPos.ofFloored(to)) || !world.getWorldBorder().contains(BlockPos.ofFloored(to))
                     || !clear(p,at,to)){miss();return false;}
@@ -175,7 +171,7 @@ final class Skyfall {
                         at=at.add(0,.53,0);
                         anchor=target.getPos();
                         if(!clear(p,p.getEyePos(),at)) return false;
-                        enter(RISE);play(breach,1.3f,1.07f);
+                        enter(RISE);
                     }
                 }
                 case RISE -> {
@@ -199,7 +195,7 @@ final class Skyfall {
                         if(!allowed(target) || !target.damage(world.getDamageSources().indirectMagic(p,p),DAMAGE)){
                             miss();break;
                         }
-                        enter(HIT);play(crush,1.9f,.89f);
+                        enter(HIT);
                     }
                 }
                 case HIT,MISS -> {if(tick>=(phase==HIT?20:3)) enter(RETURN);}
@@ -211,7 +207,7 @@ final class Skyfall {
                     // while the energy projection returns on its original clock.
                     Vec3d to=start.lerp(hand,u*u*(3-2*u)).add(0,Math.sin(u*Math.PI)*2.4,0);
                     if(tick>=12){
-                        at=hand;enter(CATCH);play(breach,.48f,.73f);
+                        at=hand;enter(CATCH);
                     } else at=to;
                 }
                 case CATCH -> {if(tick>=12) return false;}
