@@ -19,10 +19,10 @@ public final class SwordImpact {
     private static final Identifier ID = Identifier.of("haki", "impact");
     private static final SoundEvent SOUND = SoundEvent.of(ID);
     static final int CUT=0, FIST=1, BLOCK=2, CRIT=3;
-    record Hit(int attacker,int kind,double x,double y,double z) implements CustomPayload {
-        static final Id<Hit> ID=new Id<>(Identifier.of("haki","armament_hit"));
+    record Hit(int attacker,int victim,int kind,double x,double y,double z) implements CustomPayload {
+        static final Id<Hit> ID=new Id<>(Identifier.of("haki","armament_hit_v2"));
         static final PacketCodec<RegistryByteBuf,Hit> CODEC=PacketCodec.tuple(
-                PacketCodecs.VAR_INT,Hit::attacker,PacketCodecs.VAR_INT,Hit::kind,
+                PacketCodecs.VAR_INT,Hit::attacker,PacketCodecs.VAR_INT,Hit::victim,PacketCodecs.VAR_INT,Hit::kind,
                 PacketCodecs.DOUBLE,Hit::x,PacketCodecs.DOUBLE,Hit::y,PacketCodecs.DOUBLE,Hit::z,Hit::new);
         public Id<Hit> getId() { return ID; }
     }
@@ -49,6 +49,8 @@ public final class SwordImpact {
         queue(user,victim,blocked ? BLOCK : user.getMainHandStack().isEmpty() ? FIST : CUT);
     }
 
+    public static boolean coated(ServerPlayerEntity player) { return Armament.active(player); }
+
     public static void critical(ServerPlayerEntity user,net.minecraft.entity.Entity target) {
         if (target instanceof LivingEntity victim) queue(user,victim,CRIT);
     }
@@ -56,10 +58,14 @@ public final class SwordImpact {
     private static void queue(ServerPlayerEntity user,LivingEntity victim,int kind) {
         if (!Armament.active(user) || !(victim.getWorld() instanceof ServerWorld world)) return;
         if (kind!=CRIT && contacts.containsKey(user)) return;
-        var pos=victim.getPos().add(0,victim.getHeight()*0.55,0);
-        var dir=user.getEyePos().subtract(pos);
-        pos=pos.add(dir.normalize().multiply(Math.min(victim.getWidth()*0.5,dir.length()*0.6)));
-        contacts.put(user,new Contact(world,new Hit(user.getId(),kind,pos.x,pos.y,pos.z)));
+        // Freeze the contact at the moment of impact, before knockback or despawn.
+        var pos=victim.getPos();
+        if (kind!=CRIT) {
+            pos=pos.add(0,victim.getHeight()*0.55,0);
+            var dir=user.getEyePos().subtract(pos);
+            pos=pos.add(dir.normalize().multiply(Math.min(victim.getWidth()*0.5,dir.length()*0.6)));
+        }
+        contacts.put(user,new Contact(world,new Hit(user.getId(),victim.getId(),kind,pos.x,pos.y,pos.z)));
     }
 
     private static void emit(ServerPlayerEntity user,Contact contact) {

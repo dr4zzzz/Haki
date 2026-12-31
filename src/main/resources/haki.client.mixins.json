@@ -10,7 +10,8 @@
     "PoseMixin",
     "InputMixin",
     "LockMixin",
-    "ActionMixin"
+    "ActionMixin",
+    "ImpactMixin"
   ],
   "injectors": {
     "defaultRequire": 1

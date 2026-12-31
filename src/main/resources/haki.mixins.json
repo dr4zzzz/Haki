@@ -5,7 +5,8 @@
   "mixins": [
     "MobMixin",
     "MotionMixin",
-    "CriticalMixin"
+    "CriticalMixin",
+    "SweepMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -19,10 +19,8 @@ final class InkFrame {
         uniform ivec2 origin;
         uniform float age;
         out vec4 colour;
-        float tone(ivec2 p) {
-            vec3 rgb=texelFetch(scene,clamp(p,ivec2(0),textureSize(scene,0)-1),0).rgb;
-            // Keep the red bolt rim legible even in the dark interior.
-            return max(dot(rgb,vec3(0.30,0.59,0.11)),0.69*rgb.r);
+        float solid(ivec2 p) {
+            return step(0.1,texelFetch(scene,clamp(p,ivec2(0),textureSize(scene,0)-1),0).a);
         }
         void main() {
             ivec2 p=ivec2(gl_FragCoord.xy)-origin;
@@ -37,20 +35,12 @@ final class InkFrame {
                 colour=texelFetch(scene,clamp(p-shift,ivec2(0),size-1),0);
                 return;
             }
-            int stride=max(1,textureSize(scene,0).y/640);
-            ivec2 dx=ivec2(stride,0), dy=ivec2(0,stride);
-            float c=tone(p);
-            float a=tone(p+dx), b=tone(p-dx), d=tone(p+dy), e=tone(p-dy);
-            float hi=max(max(a,b),max(d,e)), lo=min(min(a,b),min(d,e));
-            float mean=0.25*(tone(p+5*dx)+tone(p-5*dx)+tone(p+5*dy)+tone(p-5*dy));
-            float cut=mix(0.19,0.29,smoothstep(0.75,1.7,age));
-            float value=c+0.53*(c-mean);
-            float paper=smoothstep(cut-0.026,cut+0.026,value);
-            // Trace real scene contours on their dark side. Lift the illuminated side
-            // of shadow edges so the mob silhouette survives under low light.
-            paper=max(paper,smoothstep(0.075,0.16,c-lo));
-            paper*=1.0-smoothstep(0.085,0.22,hi-c);
-            colour=vec4(vec3(step(0.5,paper)),1.0);
+            int r=clamp(textureSize(scene,0).y/540,1,5);
+            float center=solid(p);
+            float edge=0.0;
+            for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++)
+                edge=max(edge,abs(solid(p+r*ivec2(i,j))-center));
+            colour=vec4(vec3(edge),1.0);
         }
         """;
     private static int program, vao, copy, width, height, ageLoc, originLoc;
@@ -88,7 +78,10 @@ final class InkFrame {
         copy=glGenTextures();
     }
 
-    static void render(float age) {
+    static void render(float age) { drawPass(age,0); }
+    static void outline(int texture) { drawPass(0,texture); }
+
+    private static void drawPass(float age,int maskTexture) {
         if (failed) return;
         if (program==0) {
             try { init(); }
@@ -111,6 +104,8 @@ final class InkFrame {
             glActiveTexture(GL_TEXTURE0);
             int tex=glGetInteger(GL_TEXTURE_BINDING_2D);
             try {
+                if (maskTexture!=0) glBindTexture(GL_TEXTURE_2D,maskTexture);
+                else {
                 glBindFramebuffer(GL_READ_FRAMEBUFFER,draw);
                 glBindTexture(GL_TEXTURE_2D,copy);
                 if (w!=width || h!=height) {
@@ -119,6 +114,7 @@ final class InkFrame {
                     glCopyTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,x,y,w,h,0);
                     width=w; height=h;
                 } else glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,x,y,w,h);
+                }
                 glDisable(GL_DEPTH_TEST);
                 glDisable(GL_BLEND);
                 glDisable(GL_CULL_FACE);
