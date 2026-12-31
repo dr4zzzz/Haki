@@ -35,6 +35,7 @@ public final class SkyView {
         // Ordered server samples. All render passes sample the same segment and fraction.
         final Deque<Frame> pending=new ArrayDeque<>();
         Frame prior;
+        FloorStrike floor;
         int segment=-1;
         Vec3d control;
         double cursor=-1.84, stamp=Double.NaN;
@@ -415,7 +416,10 @@ public final class SkyView {
             }
             t.wakes.removeIf(w->t.time()-w.born>=7);
             for(var w:t.wakes) pressure(mat,ctx.consumers(),ctx.camera(),w.at.subtract(eye),t.time()-w.born,w.direction);
-            if(phase==HIT && age<10) groundStrike(mat,ctx.consumers(),t.f.point().subtract(eye),age,t.f.owner());
+            if(phase==HIT && age<10){
+                if(t.floor==null) t.floor=new FloorStrike(ctx.world(),p,t.f.point());
+                t.floor.draw(mat,ctx.consumers(),eye,age,FAULT,BURST);
+            }
         }
     }
 
@@ -470,43 +474,6 @@ public final class SkyView {
                 Math.min(7,(int)(age*8/7)),age<4?0xffd3afba:0xff865464);
     }
 
-    // World axes only. The footprint runs over the ground and the bolt follows
-    // a stepped path in depth, so walking around the strike reveals its sides.
-    private static void groundStrike(MatrixStack.Entry mat,VertexConsumerProvider buffers,Vec3d foot,float age,int seed){
-        int f=Math.min(7,(int)(age*.8f));
-        double theta=(seed&31)*Math.PI/64;
-        Vec3d x=new Vec3d(Math.cos(theta),0,Math.sin(theta)),z=new Vec3d(-x.z,0,x.x);
-        Vec3d y=new Vec3d(0,1,0);
-        for(int i=0;i<2;i++){
-            Vec3d axis=i==0?x:z,depth=i==0?z:x.multiply(-1);
-            // Two broken, orthogonal shock fronts. Offset their ground planes
-            // slightly to avoid depth fighting at the centre.
-            Vec3d base=foot.add(0,.016*i,0);
-            frame(mat,buffers,FAULT,base.subtract(depth.multiply(.68)),axis.multiply(i==0?4.1:-4.1),
-                    depth.multiply(2.73),f,0xffffffff);
-        }
-        if(age>=8) return;
-        int cell=(int)age;
-        var out=buffers.getBuffer(BURST);
-        float v=(cell+.002f)/8, bottom=(cell+.998f)/8;
-        for(int wing=0;wing<4;wing++){
-            Vec3d axis=switch(wing){case 0->x;case 1->z;case 2->x.multiply(-1);default->z.multiply(-1);};
-            Vec3d normal=new Vec3d(-axis.z,0,axis.x);
-            Vec3d a=foot.add(0,-.1,0);
-            double sign=wing<2?1:-1;
-            // Follow the original 64-pixel burst UVs in four-pixel sections.
-            // Endpoints never depend on the viewer or change between frames.
-            for(int j=1;j<=8;j++){
-                double depth=(j==8?0:Math.sin(j*1.8+wing)*.29)*j/8;
-                Vec3d b=foot.add(axis.multiply(2.65*j/8)).add(normal.multiply(depth)).add(0,-.1,0);
-                Vec3d h=y.multiply(2.65).add(axis.multiply(.34*j/8));
-                Vec3d prev=y.multiply(2.65).add(axis.multiply(.34*(j-1)/8));
-                Dominion.tile(mat,out,a.add(prev),b.add(h),b,a,
-                        (float)(.5+sign*(j-1)/16),v,(float)(.5+sign*j/16),bottom,0xffa282a0);
-                a=b;
-            }
-        }
-    }
     // The smaller Armament contact retains its original flat presentation.
     static void impact(MatrixStack.Entry mat,VertexConsumerProvider buffers,Vec3d foot,float age,boolean heavy){
         if(age>=10 || age<0) return;

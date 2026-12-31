@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'io.github.dr4zzzz'
-version = '0.1.0-alpha.47-skyfall-test'
+version = '0.1.0-alpha.48-skyfall-test'
 
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.1'
