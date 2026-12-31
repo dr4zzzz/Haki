@@ -67,8 +67,8 @@ final class FloorStrike {
         layer(mat,out,eye,4.1,-.68,2.73,f,1,.014,0xffffffff);
         if(age<8){
             out=buffers.getBuffer(burst);
-            layer(mat,out,eye,2.65,-.1,2.65,(int)age,0,.019,0xffa282a0);
-            layer(mat,out,eye,2.65,-.1,2.65,(int)age,2,.024,0xffa282a0);
+            layer(mat,out,eye,2.65,-.1,2.65,(int)age,0,.019,HakiPalette.lightning<0?0xffa282a0:0xffdedede);
+            layer(mat,out,eye,2.65,-.1,2.65,(int)age,2,.024,HakiPalette.lightning<0?0xffa282a0:0xffdedede);
         }
     }
 

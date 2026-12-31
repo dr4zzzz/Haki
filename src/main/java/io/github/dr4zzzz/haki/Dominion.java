@@ -258,7 +258,7 @@ public final class Dominion {
                     if (e.world!=ctx.world() || e.id>=0) continue;
                     int frame=clock-e.born;
                     if (frame<0 || frame>=8 || e.pos.squaredDistanceTo(camera)>64*64) continue;
-                    if (sprites==null) sprites=ctx.consumers().getBuffer(RenderLayer.getEntityCutoutNoCull(BURST));
+                    if (sprites==null) sprites=ctx.consumers().getBuffer(RenderLayer.getEntityCutoutNoCull(HakiPalette.texture(BURST)));
                     burst(entry,sprites,e.pos.subtract(camera),frame,e.seed);
                 }
             }
@@ -266,7 +266,7 @@ public final class Dominion {
                 VertexConsumer forks=null;
                 for (Effect e:events) {
                     if (e.world!=ctx.world() || e.id>=0 || e.pos.squaredDistanceTo(camera)>72*72) continue;
-                    if (forks==null) forks=ctx.consumers().getBuffer(RenderLayer.getEntityCutoutNoCull(FORK));
+                    if (forks==null) forks=ctx.consumers().getBuffer(RenderLayer.getEntityCutoutNoCull(HakiPalette.texture(FORK)));
                     fork(entry,forks,e,camera,clock-e.born+dt);
                 }
             }
@@ -483,7 +483,7 @@ public final class Dominion {
     private static void surface(MatrixStack.Entry m,VertexConsumerProvider buffers,Identifier texture,
                                 float opacity,float scale,float scroll) {
         if (opacity<0.012f) return;
-        var out=buffers.getBuffer(RenderLayer.getEntityTranslucent(texture));
+        var out=buffers.getBuffer(RenderLayer.getEntityTranslucent(HakiPalette.texture(texture)));
         int color=tint(opacity);
         for (int k=0;k<BANDS;k++) {
             Vec3d[] row=SHELL[k], next=SHELL[k+1];
@@ -562,7 +562,7 @@ public final class Dominion {
                 double a=i*2.4+t*.035,h=((i*13+t)%32)/32;
                 double rad=0.9+0.055*(i%13);
                 Vec3d p=c.add(Math.cos(a)*rad,0.08+h*h*1.75,Math.sin(a)*rad);
-                shard(m,out,p,a,0.055*(1-h)+0.025,i%5==0?0xffdc1730:0xff2b2122);
+                shard(m,out,p,a,0.055*(1-h)+0.025,i%5==0?HakiPalette.accent(0xffdc1730):0xff2b2122);
             }
         }
         if (r<0.25f) return;
@@ -578,14 +578,14 @@ public final class Dominion {
         for (int i=0;i<54;i++) {
             double a=i*2.39996+t*.008,d=(.18+(i%13)*.048)*r;
             Vec3d p=c.add(d*Math.cos(a),.3+(1+Math.sin(t*.046+i*1.3))*r*.14,d*Math.sin(a));
-            if (p.lengthSquared()>1) shard(m,out,p,a,.027*(1-fall),i%4==0?0xffff4442:0xffaa0a21);
+            if (p.lengthSquared()>1) shard(m,out,p,a,.027*(1-fall),i%4==0?HakiPalette.accent(0xffff4442):HakiPalette.accent(0xffaa0a21));
         }
         if (fall>0) for (int i=0;i<128;i++) {
             double y=(i+.5)/64-1,a=2.39996*i+e.seed%17;
             double d=Math.sqrt(1-y*y),travel=r*(.97+fall*(.13+.025*(i%9)));
             Vec3d p=c.add(d*travel*Math.cos(a),y*travel-fall*fall*1.7,d*travel*Math.sin(a));
             shard(m,out,p,a+fall*5,r*(.017+.009*(i%5))*(1-fall),
-                    i%7==0?0xffc30b2b:0xff100812);
+                    i%7==0?HakiPalette.accent(0xffc30b2b):0xff100812);
         }
     }
 
@@ -667,7 +667,7 @@ public final class Dominion {
             Vec3d col=center.add(side.multiply(24.5-run.x));
             Vec3d next=col.subtract(side);
             Vec3d low=up.multiply(run.low),high=up.multiply(run.high);
-            quad(m,out,col.add(low),col.add(high),next.add(high),next.add(low),run.ink);
+            quad(m,out,col.add(low),col.add(high),next.add(high),next.add(low),run.ink==0xff89132b?HakiPalette.slash(run.ink):run.ink);
         }
     }
 
@@ -685,7 +685,7 @@ public final class Dominion {
                 stack.push();
                 stack.translate(pos.x,pos.y-size*.62,pos.z);
                 stack.scale(size,size,size);
-                burst(stack.peek(),buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(BURST)),
+                burst(stack.peek(),buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(HakiPalette.texture(BURST))),
                         Vec3d.ZERO,(int)time,seed);
                 stack.pop();
             }
@@ -710,7 +710,7 @@ public final class Dominion {
                 double y=crit ? .025+extent*Math.abs(Math.sin(2.3*i))*(1-life)
                         : breaking?.28-life*life*1.25:extent*Math.sin(2.3*i)-.36*life*life;
                 Vec3d at=pos.add(d*Math.cos(a),y,d*Math.sin(a));
-                int color=block && i%3==0?0xffffb051:i%3==1?0xffda1232:0xff0b050f;
+                int color=block && i%3==0?0xffffb051:i%3==1?HakiPalette.accent(0xffda1232):0xff0b050f;
                 shard(stack.peek(),out,at,a+life*4,(breaking?.09:.055)*(1-life),color);
             }
         }
@@ -743,7 +743,7 @@ public final class Dominion {
             double inner=r-0.16*(1-s);
             quad(m,out,base.add(u.multiply(r)),base.add(v.multiply(r)),
                     base.add(v.multiply(inner)),base.add(u.multiply(inner)),
-                    i%3==0 ? 0xffea1128 : 0xff10070c);
+                    i%3==0 ? HakiPalette.accent(0xffea1128) : 0xff10070c);
             if (!burstEnabled && i%3==0) {
                 Vec3d peak=base.add(u.multiply(r*0.84)).add(0,(0.44+0.22*Math.cos(i))*Math.sin(s*Math.PI),0);
                 line(m,out,base.add(u.multiply(inner*0.55)),peak,0.05*(1-s));
@@ -755,8 +755,8 @@ public final class Dominion {
     private static void line(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,double width) {
         Vec3d axis=b.subtract(a).crossProduct(a.add(b)).normalize().multiply(width);
         Vec3d core=axis.multiply(0.57);
-        quad(m,out,a.subtract(axis),b.subtract(axis),b.subtract(core),a.subtract(core),0xffff1830);
+        quad(m,out,a.subtract(axis),b.subtract(axis),b.subtract(core),a.subtract(core),HakiPalette.accent(0xffff1830));
         quad(m,out,a.subtract(core),b.subtract(core),b.add(core),a.add(core),0xff080309);
-        quad(m,out,a.add(core),b.add(core),b.add(axis),a.add(axis),0xffb40019);
+        quad(m,out,a.add(core),b.add(core),b.add(axis),a.add(axis),HakiPalette.accent(0xffb40019));
     }
 }

@@ -398,7 +398,7 @@ public final class SkyView {
                 Vec3d right=axis(ctx.camera(),1,0),up=axis(ctx.camera(),0,1);
                 int cell=(int)(t.time()*1.4)%8;
                 if(phase==HANG){
-                    frame(mat,ctx.consumers(),GRIP,point.subtract(up.multiply(.94)),right.multiply(1.08),
+                    frame(mat,ctx.consumers(),sprite("grip"),point.subtract(up.multiply(.94)),right.multiply(1.08),
                             up.multiply(2.16),cell,0xffffffff);
                 }else{
                     boolean down=phase==FALL;
@@ -410,7 +410,7 @@ public final class SkyView {
                     double width=down?1.42:phase==RETURN?.54:.94;
                     double length=down?2.45+.37*speed:1.1+.36*speed;
                     double fade=launchFade(phase,age);
-                    if(fade>.01) frame(mat,ctx.consumers(),WAKE,point.add(tail.multiply(length*fade)),
+                    if(fade>.01) frame(mat,ctx.consumers(),sprite("wake"),point.add(tail.multiply(length*fade)),
                             across.multiply(width*fade),tail.multiply(-length*fade),cell,0xffffffff);
                 }
             }
@@ -418,15 +418,14 @@ public final class SkyView {
             for(var w:t.wakes) pressure(mat,ctx.consumers(),ctx.camera(),w.at.subtract(eye),t.time()-w.born,w.direction);
             if(phase==HIT && age<10){
                 if(t.floor==null) t.floor=new FloorStrike(ctx.world(),p,t.f.point());
-                t.floor.draw(mat,ctx.consumers(),eye,age,FAULT,BURST);
+                t.floor.draw(mat,ctx.consumers(),eye,age,sprite("fault"),sprite("burst"));
             }
         }
     }
 
-    private static final RenderLayer GRIP=sprite("grip"), FAULT=sprite("fault"),
-            STRIKE=sprite("fork"), BURST=sprite("burst"), PRESSURE=sprite("pressure"), WAKE=sprite("wake");
+    private static final RenderLayer PRESSURE=sprite("pressure");
     private static RenderLayer sprite(String name){
-        return RenderLayer.getEntityCutoutNoCull(Dominion.texture(name));
+        return RenderLayer.getEntityCutoutNoCull(HakiPalette.texture(Dominion.texture(name)));
     }
     private static void frame(MatrixStack.Entry mat,VertexConsumerProvider buffers,RenderLayer layer,
                               Vec3d origin,Vec3d right,Vec3d height,int frame,int color){
@@ -457,7 +456,7 @@ public final class SkyView {
         // 32 sprite pixels per model unit. Leave the weapon face exposed.
         int tint=0xffffffff;
         for(int sign=-1;sign<=1;sign+=2){
-            frame(mat,buffers,GRIP,new Vec3d(0,-.75,sign*.038),
+            frame(mat,buffers,sprite("grip"),new Vec3d(0,-.75,sign*.038),
                     new Vec3d(.75,0,0),new Vec3d(0,1.5,0),f,tint);
         }
         if(stage!=AIM || contact>=7) return;
@@ -470,8 +469,8 @@ public final class SkyView {
         var side=inv.transformDirection(new org.joml.Vector3f(1,0,0));
         Vec3d up=new Vec3d(vertical.x,vertical.y,vertical.z).multiply(first?1.85:10);
         Vec3d right=new Vec3d(side.x,side.y,side.z).multiply(first?.44:2.35);
-        frame(mat,buffers,STRIKE,new Vec3d(.23,.23,.047*hand),right,up,
-                Math.min(7,(int)(age*8/7)),age<4?0xffd3afba:0xff865464);
+        frame(mat,buffers,sprite("fork"),new Vec3d(.23,.23,.047*hand),right,up,
+                Math.min(7,(int)(age*8/7)),HakiPalette.lightning<0?(age<4?0xffd3afba:0xff865464):(age<4?0xffffffff:0xff999999));
     }
 
     // The smaller Armament contact retains its original flat presentation.
@@ -484,10 +483,10 @@ public final class SkyView {
         Vec3d up=foot.normalize().crossProduct(right).multiply(-1);
         if(up.lengthSquared()<.1) up=new Vec3d(0,1,0);
         Vec3d base=foot.subtract(foot.normalize().multiply(.055));
-        frame(mat,buffers,FAULT,base.subtract(up.multiply(.68*size)),right.multiply(4.1*size),
+        frame(mat,buffers,sprite("fault"),base.subtract(up.multiply(.68*size)),right.multiply(4.1*size),
                 up.multiply(2.73*size),f,0xffffffff);
-        if(age<8) frame(mat,buffers,BURST,base.subtract(foot.normalize().multiply(.024)).subtract(up.multiply(.1*size)),
-                right.multiply(2.65*size),up.multiply(2.65*size),(int)age,0xffa282a0);
+        if(age<8) frame(mat,buffers,sprite("burst"),base.subtract(foot.normalize().multiply(.024)).subtract(up.multiply(.1*size)),
+                right.multiply(2.65*size),up.multiply(2.65*size),(int)age,HakiPalette.lightning<0?0xffa282a0:0xffdedede);
     }
 
     private static int blendLight(int world,int hand,float mix){
@@ -507,9 +506,12 @@ public final class SkyView {
                                  Vec3d at,float age,int direction){
         if(age<0 || age>=7) return;
         double t=age/7, radius=.15+(direction<0?3.3:2.3)*t*(2-t);
+        // Equal axes keep the leading shock front circular. Mirror the trailing
+        // pixels on descent and let the expanding front trail the mace.
         Vec3d right=axis(camera,1,0).multiply(radius);
-        Vec3d length=axis(camera,0,direction).multiply(radius*1.2);
-        // A stepped wedge widens away from the leading point. Invert on descent.
-        frame(mat,buffers,PRESSURE,at.subtract(length.multiply(.86)),right,length,(int)(8*t),0xffffffff);
+        Vec3d up=axis(camera,0,direction);
+        Vec3d center=at.subtract(up.multiply(radius*.18));
+        frame(mat,buffers,PRESSURE,center.subtract(up.multiply(radius)),right,
+                up.multiply(2*radius),(int)(8*t),0xffffffff);
     }
 }

@@ -28,10 +28,13 @@ final class ImpactOptions extends Screen {
         catch (NumberFormatException e) { return fallback; }
     }
     static void load() {
+        HakiPalette.init();
         if (!Files.isRegularFile(FILE)) return;
         Properties p=new Properties();
         try (var in=Files.newInputStream(FILE)) {
             p.load(in);
+            HakiPalette.lightning=read(p,"lightningRGB",-1,-1,0xffffff);
+            HakiPalette.slash=read(p,"slashRGB",-1,-1,0xffffff);
             duration=read(p,"ticks",2,1,12);
             chance=read(p,"armamentPercent",10,0,100);
             volume=read(p,"accentVolume",100,0,100);
@@ -43,6 +46,8 @@ final class ImpactOptions extends Screen {
     }
     static void save() {
         Properties p=new Properties();
+        p.setProperty("lightningRGB",Integer.toString(HakiPalette.lightning));
+        p.setProperty("slashRGB",Integer.toString(HakiPalette.slash));
         p.setProperty("ticks",Integer.toString(duration));
         p.setProperty("armamentPercent",Integer.toString(chance));
         p.setProperty("accentVolume",Integer.toString(volume));
@@ -94,7 +99,8 @@ final class ImpactOptions extends Screen {
             clearChildren();
             init();
         });
-        button(x,y+136,230,"Done",b -> close());
+        button(x,y+136,113,"Colours",b -> client.setScreen(new ColourOptions(this)));
+        button(x+117,y+136,113,"Done",b -> close());
     }
     @Override public void render(DrawContext draw,int mx,int my,float delta) {
         super.render(draw,mx,my,delta);
