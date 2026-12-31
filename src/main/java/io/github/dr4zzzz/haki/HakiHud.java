@@ -11,6 +11,9 @@ import net.minecraft.particle.*;
 import org.joml.Vector3f;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.tag.ItemTags;
+import net.minecraft.util.Identifier;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.*;
@@ -20,7 +23,8 @@ final class HakiHud {
     private static int charge=-1,recovery,age=-1,armTicks;
     // Cue flight from the visible burst, independent of lingering particle lifetimes.
     private static final int BURST=24, DEPART=BURST+6, DOCK=DEPART+10;
-    private static float fill;
+    private static final Identifier STATUS = Identifier.of("haki","textures/gui/status.png");
+    private static float fill, armFill;
     private static boolean shown=true,practice;
     private static KeyBinding toggle;
     private static ItemStack knot;
@@ -30,18 +34,21 @@ final class HakiHud {
         toggle=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.haki.hud",
                 InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_V,"category.haki"));
         ClientPlayConnectionEvents.DISCONNECT.register((handler,mc) -> {
-            charge=age=-1; fill=armTicks=recovery=0; practice=false; shown=true;
+            charge=age=-1; armFill=fill=armTicks=recovery=0; practice=false; shown=true;
         });
         ClientPlayNetworking.registerGlobalReceiver(Willpower.State.ID,(state,ctx) ->
             ctx.client().execute(() -> {
-                if (charge<0) fill=Math.max(0,state.charge());
+                if (charge<0) {
+                    fill=Math.max(0,state.charge());
+                    armFill=state.armTicks();
+                }
                 charge=state.charge();
                 armTicks=state.armTicks();
                 recovery=state.recovery();
                 if (state.awaken()) {
                     knot=new ItemStack(Haki.KNOT);
                     Haki.setCharge(knot,Haki.MAX);
-                    age=0; shown=true; fill=0;
+                    age=0; shown=true; armFill=fill=0;
                 }
             }));
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
@@ -64,7 +71,10 @@ final class HakiHud {
                 }
                 if (age>=DOCK+8) age=-1;
             }
-            if (age<0 || age>=DEPART) fill+=((practice ? Haki.MAX : charge)-fill)*0.32f;
+            if (age<0 || age>=DEPART) {
+                fill=advance(fill,practice ? Haki.MAX : Math.max(0,charge));
+                armFill=advance(armFill,practice ? Willpower.CAP : armTicks);
+            }
         });
         HudRenderCallback.EVENT.register((d,ticks) -> render(d,ticks.getTickDelta(false)));
     }
@@ -116,126 +126,57 @@ final class HakiHud {
             float scale=(1.4f+1.1f*Ritual.ease(t/8))*(1-0.72f*travel);
             m.push();
             m.translate(MathHelper.lerp(travel,d.getScaledWindowWidth()*0.5f,55f),
-                    MathHelper.lerp(travel,d.getScaledWindowHeight()*0.52f,28f)-18*Math.sin(travel*Math.PI),0);
+                    MathHelper.lerp(travel,d.getScaledWindowHeight()*0.52f,21f)-18*Math.sin(travel*Math.PI),0);
             m.multiply(RotationAxis.POSITIVE_Z.rotation((float)(0.25*Math.sin(t*0.31))));
             m.scale(scale,scale,1);
             d.drawItem(knot,-8,-8);
             m.pop();
             return;
         }
-        int value=practice ? Haki.MAX : charge;
         m.push();
         m.translate(8,8,0);
-        int reserve=practice ? Willpower.CAP : armTicks;
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        d.drawTexture(STATUS,0,0,0f,0f,94,26,94,26);
+        RenderSystem.disableBlend();
+
+        // Hide only the uncharged interior, leaving the original gold rims intact.
+        meter(d,28,armFill,Willpower.CAP);
+        meter(d,62,fill,Haki.MAX);
         boolean active=Coating.active(p);
-        int seconds=practice ? 0 : (recovery+19)/20;
-        // The four wells around the knot fill clockwise. The sword drains separately.
-        tile(d,33,6,28);
-        glyph(d,35,12,KNOT,0xffa47146,0xffefc68a);
-        float q=value==Haki.MAX ? 100 : Math.min(99,Math.round(fill));
-        well(d,37,0,0,q*4,RED);
-        well(d,67,10,1,q*4-100,RED);
-        well(d,57,40,2,q*4-200,RED);
-        well(d,27,30,3,q*4-300,RED);
-        well(d,3,0,0,100f*reserve/Willpower.CAP,active ? 0xffed4327 : RED);
-        tile(d,0,7,26);
-        tile(d,68,7,26);
-        glyph(d,3,10,SWORD,active ? 0xff160e19 : 0xff217676,active ? 0xffef3042 : 0xff96ffdf);
-        glyph(d,71,10,CROWN,0xffc58321,0xffffec80);
-        key(d,0,Ritual.activate);
-        key(d,68,Ritual.conquer);
-        number(d,13,Integer.toString((reserve+Willpower.UNIT-1)/Willpower.UNIT),active ? 0xffff9359 : LIGHT);
-        number(d,81,seconds>0 ? seconds+"s" : value+"%",seconds>0 ? 0xffc5ad91 : LIGHT);
-        m.pop();
-    }
-
-    private static final int DARK=0xff2a1009, BRASS=0xffad7929, LIGHT=0xffffdf95, RED=0xff951e18;
-    private static final String[] KNOT={
-        "..###..###..",
-        ".#+++#o+++#.",
-        "#+o#o+o##o+#",
-        "+o###+o###o+",
-        "#oo#o+oo#oo#",
-        ".#ooo#oooo#.",
-        "..###.####.."
-    };
-    private static final String[] SWORD={
-        ".......###",
-        "......#+o#",
-        ".....#+o#.",
-        "....#+o#..",
-        ".#.#+o#...",
-        ".o#+o#....",
-        ".#oo#.....",
-        "..##o#....",
-        ".o#.##....",
-        "#........."
-    };
-    private static final String[] CROWN={
-        "..........",
-        "....##....",
-        "#..#++#..#",
-        "+##+oo##++",
-        "o++o++o+o#",
-        "#oo#oo#oo#",
-        "#++++++++#",
-        "#oooooooo#",
-        ".########."
-    };
-
-    private static void glyph(DrawContext d,int x,int y,String[] rows,int mid,int high) {
-        for (int j=0;j<rows.length;j++) {
-            String row=rows[j];
-            for (int i=0;i<row.length();) {
-                char c=row.charAt(i);
-                int start=i++;
-                while (i<row.length() && row.charAt(i)==c) i++;
-                if (c!='.') d.fill(x+2*start,y+2*j,x+2*i,y+2*j+2,c=='#' ? DARK : c=='+' ? high : mid);
+        for (int i=0;i<8;i++) {
+            int x=11+i,y=13-i;
+            d.fill(x,y,x+1,y+1,active ? 0xff6b0713 : 0xff0a433c);
+            d.fill(x+1,y,x+2,y+1,active ? 0xff100811 : 0xff149788);
+            d.fill(x+1,y+1,x+2,y+2,i>5 ? 0xffa5fff1 : 0xff3ae2c1);
+        }
+        boolean ready=(practice || (charge==Haki.MAX && recovery==0))
+                && !Ritual.locked(p) && p.isOnGround() && !p.hasVehicle()
+                && !p.isSneaking() && !p.isSleeping() && !p.isSwimming()
+                && p.getMainHandStack().isIn(ItemTags.SWORDS);
+        if (ready) {
+            double wave=0.5-0.5*Math.cos(((p.age%30)+dt)*Math.PI/15);
+            int ruby=((int)(224*wave)<<24)|0xff2330;
+            int glint=((int)(217*wave*wave)<<24)|0xffb47f;
+            for (int x=77;x<=83;x+=3) {
+                d.fill(x,14,x+2,16,ruby);
+                d.fill(x,14,x+1,15,glint);
             }
         }
-    }
-
-    private static void tile(DrawContext d,int x,int y,int n) {
-        for (int row=0;row<n;row++) {
-            int edge=Math.min(row,n-1-row);
-            int cut=Math.max(0,5-edge);
-            int a=x+cut,b=x+n-cut;
-            d.fill(a,y+row,b,y+row+1,row<n/2 ? 0xffce983a : BRASS);
-            if (edge<2) continue;
-            int inset=Math.max(2,7-edge)-cut;
-            d.fill(a+inset,y+row,b-inset,y+row+1,DARK);
-            if (edge>=4) d.fill(a+inset+1,y+row,b-inset-1,y+row+1,
-                    row<6 ? 0xff60311a : row<n-6 ? 0xff875535 : 0xff724024);
-        }
-    }
-
-    private static void well(DrawContext d,int x,int y,int turn,float amount,int color) {
-        var m=d.getMatrices();
-        m.push();
-        m.translate(x,y,0);
-        if (turn!=0) m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(90f*turn));
-        d.fill(1,0,19,5,BRASS);
-        d.fill(0,1,20,4,BRASS);
-        d.fill(1,1,19,4,0xff320c0b);
-        int length=MathHelper.clamp((int)(amount>0 ? Math.max(1,Math.floor(amount*18/100)) : 0),0,18);
-        if (length>0) {
-            d.fill(1,1,1+length,4,color);
-            for (int i=2;i<1+length;i+=6)
-                d.fill(i,2,Math.min(i+3,1+length),3,0xffe39956);
-        }
         m.pop();
     }
 
-    private static void key(DrawContext d,int x,KeyBinding key) {
-        var font=MinecraftClient.getInstance().textRenderer;
-        String k=font.trimToWidth(key.getBoundKeyLocalizedText().getString(),13);
-        int right=x+25;
-        d.fill(right-font.getWidth(k)-2,23,right+1,33,DARK);
-        d.drawTextWithShadow(font,k,right-font.getWidth(k)-1,24,LIGHT);
+    private static float advance(float value,int target) {
+        // Ease gains over a few ticks. A spent charge clears immediately.
+        return target-value<0.5f ? target : value+(target-value)*0.4f;
     }
 
-    private static void number(DrawContext d,int x,String text,int color) {
-        var font=MinecraftClient.getInstance().textRenderer;
-        d.drawTextWithShadow(font,text,x-font.getWidth(text)/2,34,color);
+    private static void meter(DrawContext d,int x,float amount,int cap) {
+        int rows=amount>=cap ? 18 : amount<=0 ? 0 : MathHelper.clamp(Math.round(18*amount/cap),1,17);
+        if (rows==18) return;
+        int empty=0xff1a0908;
+        d.fill(x+1,4,x+3,5,empty);
+        if (rows<17) d.fill(x,5,x+4,Math.min(21,22-rows),empty);
+        if (rows==0) d.fill(x+1,21,x+3,22,empty);
     }
 }
