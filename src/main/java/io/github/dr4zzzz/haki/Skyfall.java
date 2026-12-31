@@ -100,7 +100,7 @@ final class Skyfall {
     private static boolean open(ServerPlayerEntity p,LivingEntity e){
         if(!visible(p,e) || e instanceof ServerPlayerEntity && !p.getServer().isPvpEnabled()) return false;
         var world=p.getWorld();
-        Vec3d start=grip(p).add(0,.53,0),foot=e.getPos(),point=start;
+        Vec3d start=releasePoint(p),foot=e.getPos(),point=start;
         if(!clear(p,p.getEyePos(),start)) return false;
         for(int k=1;k<=11;k++){
             Vec3d next=rise(start,foot,k);
@@ -144,6 +144,11 @@ final class Skyfall {
             else {last=assist;touched=tick;}
             return last;
         }
+    }
+    // Preflight, the visible launch and collision checks share this left-side origin.
+    private static Vec3d releasePoint(PlayerEntity p){
+        return p.getEyePos().add(Vec3d.fromPolar(0,p.getYaw()).multiply(.48))
+                .add(Vec3d.fromPolar(0,p.getYaw()-90).multiply(.26)).add(0,.35,0);
     }
     static Vec3d grip(PlayerEntity p){
         double hand=p.getMainArm()==Arm.RIGHT?1:-1;
@@ -224,7 +229,7 @@ final class Skyfall {
                 case THROW -> {
                     at=grip(p);
                     if(tick>=6){
-                        at=at.add(0,.53,0);
+                        at=releasePoint(p);
                         anchor=target.getPos();
                         if(!clear(p,p.getEyePos(),at)) return false;
                         enter(RISE);

@@ -252,11 +252,13 @@ public final class SkyView {
         return age>=0 && age<7?force*(1-age/7)*(float)Math.sin(age*2.65)*1.6f:0;
     }
     private static float ease(float x){x=MathHelper.clamp(x,0,1);return x*x*(3-2*x);}
-    // Six ticks to release. Load down into the shoulder, drive upward, then
-    // let the empty arm carry through while the wrist catches up.
-    private static float load(float a){return ease(a/2.35f)*(1-ease((a-2.35f)/2.3f));}
-    private static float drive(float a){return ease((a-2.35f)/4.65f);}
-    private static float throwLift(float a){return 84-30*load(a)+94*drive(a);}
+    // Start the wrist before the shoulder. The hip is always screen-left,
+    // even for a left main hand. Keep the original six-tick release.
+    private static float inward(float t){return ease(t/1.85f)*(1-ease((t-3.1f)/2.6f));}
+    private static float crossBody(float t){return ease((t-.28f)/2.72f)*(1-ease((t-7)/7));}
+    private static float load(float t){return ease((t-.35f)/2.55f)*(1-ease((t-3)/2.25f));}
+    private static float drive(float t){return ease((t-3)/3.85f);}
+    private static float throwLift(float t){return 84-45*load(t)+94*drive(t);}
     private static float sweepTime(int phase,float a){
         return phase==THROW?a:phase==RISE?6+a:0;
     }
@@ -266,14 +268,16 @@ public final class SkyView {
         var q=new org.joml.Quaternionf().rotationXYZ(
                 (80-angle)*.010f+.30f*back-.24f*snap,
                 h*(-.42f+.17f*back),h*(.45f-.14f*back+.16f*recoil+.11f*snap));
+        // Roll around the grip, keeping the handle seated in the palm.
+        q.rotateZ(.86f*inward(time)+.13f*follow(time));
         if(h<0) q.rotateY((float)Math.PI);
         return q;
     }
     private static org.joml.Vector3f palm(float h,float angle,float time,float weight,float recoil){
         float bend=(float)Math.toRadians(angle),back=load(time),push=follow(time);
-        float x=h*(.56f-weight*.18f-.11f*push);
-        float y=-.52f+weight*(.29f-.43f*(float)Math.cos(bend))-.08f*recoil+.13f*push;
-        float z=-.72f+weight*(.25f-.48f*(float)Math.sin(bend))+.09f*back+.14f*recoil-.16f*push;
+        float x=MathHelper.lerp(crossBody(time),h*(.56f-weight*.18f),-.32f+.065f*push);
+        float y=-.52f+weight*(.29f-.43f*(float)Math.cos(bend))-.08f*recoil+.13f*push-.035f*back;
+        float z=-.72f+weight*(.25f-.48f*(float)Math.sin(bend))+.024f*back+.14f*recoil-.16f*push;
         return new org.joml.Vector3f(x,y,z);
     }
     private static float lift(Track t,float a){
@@ -299,12 +303,18 @@ public final class SkyView {
         arm.pitch=MathHelper.lerp(weight,arm.pitch,-lift(t,a)*.0174533f);
         float time=sweepTime(t.f.phase(),a),back=load(time),push=follow(time);
         float h=right?1:-1;
-        arm.yaw=MathHelper.lerp(weight,arm.yaw,h*(-.13f+.18f*back+.12f*push));
-        arm.roll=MathHelper.lerp(weight,arm.roll,h*(.09f+.11f*back-.08f*push));
+        float across=crossBody(time);
+        // The shoulder starts on the right. Bring it forward so the arm
+        // clears the torso, then rotate over the left side as it rises.
+        float yaw=MathHelper.lerp(across,-.13f*h,right?-.95f:-.04f);
+        float roll=MathHelper.lerp(across,.09f*h,right?-.29f*back+.52f*push:-.12f*back+.07f*push);
+        arm.yaw=MathHelper.lerp(weight,arm.yaw,yaw);
+        arm.roll=MathHelper.lerp(weight,arm.roll,roll);
+        if(across>0) arm.pivotZ=-.85f*across;
         if(time>0){
             var balance=right?model.leftArm:model.rightArm;
-            balance.pitch+=.25f*push-.36f*back;
-            balance.roll-=h*(.14f*back+.12f*push);
+            balance.pitch+=.25f*push+.30f*back;
+            balance.roll-=h*(.47f*back+.19f*push);
         }
     }
     public static boolean absent(LivingEntity entity,Arm arm,ItemStack stack){
@@ -332,7 +342,8 @@ public final class SkyView {
         // Render the actual skin and sleeve with their wrist at the grip.
         if(weight>.02f && !p.isInvisible() && mc.getEntityRenderDispatcher().getRenderer(p) instanceof PlayerEntityRenderer renderer){
             m.push();
-            m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(h*(22-12*follow(time))));
+            m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(h*(22-12*follow(time))+(left?3:26)*crossBody(time)));
+            m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees((left?9:32)*inward(time)));
             m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-42-angle*.24f+18*follow(time)-9*load(time)));
             m.translate(0,-.6*(1-weight),.38*(1-weight));
             m.translate(h*.3125,-.68,0);
