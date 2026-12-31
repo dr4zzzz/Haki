@@ -425,15 +425,15 @@ public final class SkyView {
                 boolean recall=phase==RETURN,launch=phase==DIRECT;
                 float grip=launch?1-ease(age/1.25f):recall?ease((age-9)/3):0;
                 float height=switch(phase){
-                    case RISE -> ease((age-1)/8);
+                    case RISE -> ease((age-1)/t.f.riseTicks());
                     case HANG -> 1;
                     case FALL -> 1-ease(age/8);
                     default -> 0;
                 };
                 float spin=switch(phase){
                     case DIRECT -> 0;
-                    case RISE -> 360*ease((age-1)/11);
-                    case HANG -> 180*ease((age-14)/6);
+                    case RISE -> 540*ease((age-1)/t.f.riseTicks());
+                    case HANG -> 180;
                     case RETURN -> 180+540*ease(age/12);
                     default -> 180;
                 };

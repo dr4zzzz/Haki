@@ -27,7 +27,9 @@ final class Skyfall {
             HIT=8, RETURN=9, CATCH=10, MISS=11;
     static final int WINDUP=26, RANGE=32, ALTITUDE=64;
     static final float DAMAGE=18f, FIRST_HIT=5f;
-    static final int FLIGHT=6;
+    static final int FLIGHT=6, APEX_TICKS=2, MIN_RISE=20, MAX_RISE=48;
+    // Low four bits are phase, next 20 are ticks, high bits carry the rise duration.
+    private static final int DURATION_SHIFT=24;
     record Input(int action,int target) implements CustomPayload {
         static final Id<Input> ID=new Id<>(Identifier.of("haki","sky_input_v2"));
         public Id<Input> getId(){return ID;}
@@ -36,7 +38,8 @@ final class Skyfall {
         static final Id<Frame> ID=new Id<>(Identifier.of("haki","sky_frame_v2"));
         public Id<Frame> getId(){return ID;}
         int phase(){return stage & 15;}
-        int tick(){return stage >>> 4;}
+        int tick(){return (stage & 0xffffff) >>> 4;}
+        int riseTicks(){return Math.max(MIN_RISE,stage >>> DURATION_SHIFT);}
         Vec3d point(){return new Vec3d(x,y,z);}
     }
     private static final Map<ServerPlayerEntity,Cast> casts=new IdentityHashMap<>();
@@ -92,20 +95,29 @@ final class Skyfall {
                 && p.squaredDistanceTo(e)<=RANGE*RANGE
                 && (p.canSee(e) || clear(p,p.getEyePos(),e.getBoundingBox().getCenter()));
     }
-    // Share the launch curve with the preflight check, including the vertical first two ticks.
-    private static Vec3d rise(Vec3d start,Vec3d foot,int tick){
-        double u=tick/11.0, side=Math.max(0,(tick-2)/9.0);
+    private static int riseDuration(Vec3d release,Vec3d hit,Vec3d foot){
+        // Aim for 90% of the outgoing speed. The last two ticks brake
+        // linearly, so the usable distance is one cruise tick shorter.
+        double speed=Math.max(.01,release.distanceTo(hit)*.9/FLIGHT);
+        double distance=hit.distanceTo(foot.add(0,ALTITUDE,0));
+        return Math.min(MAX_RISE,Math.max(MIN_RISE,(int)Math.ceil(distance/speed)+1));
+    }
+    private static Vec3d rise(Vec3d start,Vec3d foot,int tick,int ticks){
+        double remaining=ticks-tick;
+        double u=remaining>=2 ? tick/(ticks-1.0) : 1-remaining*remaining/(4*(ticks-1.0));
+        double side=Math.max(0,(tick-2)/(ticks-2.0));
         Vec3d peak=foot.add(0,ALTITUDE,0);
         Vec3d to=start.lerp(peak,side*side*(3-2*side));
-        return new Vec3d(to.x,start.y+(peak.y-start.y)*(1-Math.pow(1-u,2.4)),to.z);
+        return new Vec3d(to.x,start.y+(peak.y-start.y)*u,to.z);
     }
     private static boolean open(ServerPlayerEntity p,LivingEntity e){
         if(!visible(p,e) || e instanceof ServerPlayerEntity && !p.getServer().isPvpEnabled()) return false;
         var world=p.getWorld();
         Vec3d release=releasePoint(p),foot=e.getPos(),start=contact(e,release),point=start;
         if(!clear(p,p.getEyePos(),release) || !clear(p,release,start)) return false;
-        for(int k=1;k<=11;k++){
-            Vec3d next=rise(start,foot,k);
+        int duration=riseDuration(release,start,foot);
+        for(int k=1;k<=duration;k++){
+            Vec3d next=rise(start,foot,k,duration);
             var cell=BlockPos.ofFloored(next);
             if(!world.isChunkLoaded(cell) || !world.getWorldBorder().contains(cell) || !clear(p,point,next)) return false;
             point=next;
@@ -190,6 +202,7 @@ final class Skyfall {
         final Map<LivingEntity,Integer> seen=new IdentityHashMap<>();
         LivingEntity target;
         Vec3d at,start,anchor;
+        int riseTicks=MIN_RISE;
         Cast(ServerPlayerEntity p){
             this.p=p; world=(ServerWorld)p.getWorld(); weapon=p.getMainHandStack();
             start=at=anchor=grip(p);
@@ -258,15 +271,16 @@ final class Skyfall {
                             miss();break;
                         }
                         anchor=target.getPos();
+                        riseTicks=riseDuration(start,at,anchor);
                         enter(RISE);
                     }
                 }
                 case RISE -> {
                     // One beat of contact before the upward rebound.
-                    if(tick>1 && move(rise(start,target.getPos(),tick-1)) && tick==12) enter(HANG);
+                    if(tick>1 && move(rise(start,target.getPos(),tick-1,riseTicks)) && tick==riseTicks+1) enter(HANG);
                 }
                 case HANG -> {
-                    if(move(target.getPos().add(0,ALTITUDE+.16*Math.sin(tick*Math.PI/10),0)) && tick==20){
+                    if(move(target.getPos().add(0,ALTITUDE,0)) && tick==APEX_TICKS){
                         enter(FALL);
                     }
                 }
@@ -298,7 +312,8 @@ final class Skyfall {
             return true;
         }
         void broadcast(){
-            Frame f=new Frame(p.getId(),phase+(tick<<4),target==null?-1:target.getId(),at.x,at.y,at.z);
+            int stage=phase | (tick<<4) | (phase==RISE ? riseTicks<<DURATION_SHIFT : 0);
+            Frame f=new Frame(p.getId(),stage,target==null?-1:target.getId(),at.x,at.y,at.z);
             for(var viewer:PlayerLookup.around(world,p.getPos(),112))
                 if(ServerPlayNetworking.canSend(viewer,Frame.ID)) ServerPlayNetworking.send(viewer,f);
         }
