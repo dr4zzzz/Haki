@@ -56,6 +56,18 @@ public final class SkyView {
         ItemStack mace;
         int last;
         float heading;
+        boolean aligned;
+        // Lock the spin axis to the outgoing segment, even if the caster turns.
+        void align(){
+            if(aligned || f.phase()!=DIRECT) return;
+            Frame next=pending.peekFirst();
+            if(next==null || next.phase()==MISS || next.phase()==OFF) return;
+            Vec3d delta=next.point().subtract(f.point());
+            if(delta.horizontalLengthSquared()>.00001){
+                heading=(float)Math.toDegrees(Math.atan2(delta.x,delta.z));
+                aligned=true;
+            }
+        }
         final List<Wake> wakes=new ArrayList<>();
         Track(Frame frame,ItemStack stack){
             f=frame; mace=stack.isOf(Items.MACE)?stack.copy():new ItemStack(Items.MACE);
@@ -189,7 +201,17 @@ public final class SkyView {
         if(f.tick()==0){
             switch(f.phase()){
                 case DIRECT -> sound(mc,f,Skyfall.breach,1.3f,1.07f);
-                case RISE -> sound(mc,f,Skyfall.crush,1.65f,1.22f);
+                case RISE -> {
+                    sound(mc,f,Skyfall.crush,.58f,1.03f);
+                    // One local accent for the thrower even at max range. Bystanders hear it at contact.
+                    if(mc.player==source){
+                        mc.getSoundManager().play(new net.minecraft.client.sound.PositionedSoundInstance(
+                                Skyfall.rebound.getId(),net.minecraft.sound.SoundCategory.PLAYERS,.86f,
+                                .88f+mc.world.random.nextFloat()*.024f,
+                                net.minecraft.client.sound.SoundInstance.createRandom(),false,0,
+                                net.minecraft.client.sound.SoundInstance.AttenuationType.NONE,0,0,0,true));
+                    }else sound(mc,f,Skyfall.rebound,1.18f,.89f);
+                }
                 case MISS -> sound(mc,f,Skyfall.breach,.62f,1.35f);
                 case HIT -> sound(mc,f,Skyfall.crush,1.9f,.89f);
                 case CATCH -> sound(mc,f,Skyfall.breach,.48f,.73f);
@@ -382,7 +404,9 @@ public final class SkyView {
             if(!(ctx.world().getEntityById(t.f.owner()) instanceof PlayerEntity p)) continue;
             float age=t.age();
             int phase=t.f.phase();
-            Vec3d point=t.point().subtract(eye);
+            t.align();
+            Vec3d worldPoint=t.point();
+            Vec3d point=worldPoint.subtract(eye);
             if(t.flying()){
                 boolean first=p==mc.player && mc.options.getPerspective().isFirstPerson();
                 boolean recall=phase==RETURN,launch=phase==DIRECT;
@@ -402,10 +426,11 @@ public final class SkyView {
                 };
                 float size=launch?.68f+.5f*ease(age/3):1.18f;
                 if(phase==MISS) size=MathHelper.lerp(ease(age/3),t.baseSize,size);
-                // Turn the broad face toward the ground at the apex so the
-                // item doesn't disappear edge-on when seen from underneath.
-                var orientation=new org.joml.Quaternionf().rotationY((t.heading+28)*.0174533f)
-                        .rotateX(launch?-6.2831853f*age/FLIGHT:-1.18f*height).rotateZ((45+spin)*.0174533f);
+                // The sprite's local Z is its face normal. Put it across the
+                // throw, then tumble around that normal so the head goes forward.
+                float turn=launch?360*age/FLIGHT:spin;
+                var orientation=new org.joml.Quaternionf().rotationY((t.heading+90)*.0174533f)
+                        .rotateX(-1.18f*height).rotateZ((45+turn)*.0174533f);
                 if((phase==MISS || recall && t.earlyRecall) && t.missRotation!=null)
                     orientation=new org.joml.Quaternionf(t.missRotation).slerp(orientation,ease(age/3));
                 float raise=phase==HIT?.31f:recall && t.returningFromHit?.31f*(1-ease(age/4)):
@@ -439,25 +464,7 @@ public final class SkyView {
             }
             var mat=m.peek();
             if(phase==DIRECT || phase==RISE || phase==FALL || phase==HANG || phase==RETURN){
-                Vec3d velocity=t.pending.isEmpty()?Vec3d.ZERO:t.pending.getFirst().point().subtract(t.f.point());
-                Vec3d right=axis(ctx.camera(),1,0),up=axis(ctx.camera(),0,1);
-                int cell=(int)(t.time()*1.4)%8;
-                if(phase==HANG){
-                    frame(mat,ctx.consumers(),sprite("grip"),point.subtract(up.multiply(.94)),right.multiply(1.08),
-                            up.multiply(2.16),cell,0xffffffff);
-                }else{
-                    boolean down=phase==FALL;
-                    double speed=velocity.length();
-                    Vec3d motion=velocity.subtract(point.normalize().multiply(velocity.dotProduct(point.normalize())));
-                    Vec3d tail=motion.lengthSquared()>.01?motion.normalize().multiply(-1):up.multiply(down?1:-1);
-                    Vec3d across=tail.crossProduct(point.normalize()).normalize();
-                    if(across.lengthSquared()<.01) across=right;
-                    double width=down?1.42:phase==RETURN?.54:.94;
-                    double length=down?2.45+.37*speed:1.1+.36*speed;
-                    double fade=launchFade(phase,age);
-                    if(fade>.01) frame(mat,ctx.consumers(),sprite("wake"),point.add(tail.multiply(length*fade)),
-                            across.multiply(width*fade),tail.multiply(-length*fade),cell,0xffffffff);
-                }
+                flightTrail(mat,ctx.consumers(),t,worldPoint.subtract(eye),age);
             }
             t.wakes.removeIf(w->t.time()-w.born>=7);
             for(var w:t.wakes) PressureRing.draw(mat,ctx.consumers(),w.at.subtract(eye),w.normal,t.time()-w.born);
@@ -542,8 +549,41 @@ public final class SkyView {
     private static double launchFade(int phase,float age){
         return phase==RETURN?1-ease((age-9)/3):phase==DIRECT?ease(age/1.2f):phase==RISE?ease((age-1)/1.2f):1;
     }
-    private static Vec3d axis(Camera camera,float x,float y){
-        var v=new org.joml.Vector3f(x,y,0).rotate(camera.getRotation());
-        return new Vec3d(v.x,v.y,v.z);
+    private static void flightTrail(MatrixStack.Entry mat,VertexConsumerProvider buffers,
+                                    Track t,Vec3d origin,float age){
+        int phase=t.f.phase(),cell=(int)(t.time()*1.4)%8;
+        double yaw=Math.toRadians(t.heading);
+        Vec3d side=new Vec3d(Math.cos(yaw),0,-Math.sin(yaw));
+        Vec3d forward=new Vec3d(Math.sin(yaw),0,Math.cos(yaw));
+        if(phase==HANG){
+            var grip=sprite("grip");
+            Vec3d up=new Vec3d(0,2.16,0);
+            Vec3d base=origin.add(0,-.94,0);
+            frame(mat,buffers,grip,base,side.multiply(1.08),up,cell,0xffffffff);
+            frame(mat,buffers,grip,base,forward.multiply(1.08),up,(cell+4)%8,0xffffffff);
+            return;
+        }
+        // The eye is only subtracted from the origin. Both wake strips share
+        // the true velocity axis and never swivel to follow the viewer.
+        Vec3d delta=t.pending.isEmpty()?Vec3d.ZERO:t.pending.getFirst().point().subtract(t.f.point());
+        if(delta.lengthSquared()<1e-6 && t.prior!=null && t.prior.phase()==phase)
+            delta=t.f.point().subtract(t.prior.point());
+        double speed=delta.length();
+        if(speed<.001)return;
+        Vec3d tail=delta.multiply(-1/speed);
+        Vec3d u=side.subtract(tail.multiply(side.dotProduct(tail)));
+        if(u.lengthSquared()<.001) u=forward.subtract(tail.multiply(forward.dotProduct(tail)));
+        u=u.normalize();
+        Vec3d v=tail.crossProduct(u).normalize();
+        boolean down=phase==FALL;
+        double width=down?1.42:phase==RETURN?.54:.94;
+        double length=down?2.45+.37*speed:1.1+.36*speed;
+        double fade=launchFade(phase,age);
+        if(fade<=.01)return;
+        var wake=sprite("wake");
+        Vec3d end=tail.multiply(length*fade);
+        frame(mat,buffers,wake,origin.add(end),u.multiply(width*fade),end.multiply(-1),cell,0xffffffff);
+        Vec3d branch=end.multiply(.78);
+        frame(mat,buffers,wake,origin.add(branch),v.multiply(.72*width*fade),branch.multiply(-1),(cell+3)%8,0xffffffff);
     }
 }

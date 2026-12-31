@@ -1,4 +1,5 @@
 {
+  "rebound": {"sounds":["haki:rebound"]},
   "breach": {"sounds":["haki:breach"]},
   "crush": {"sounds":["haki:crush"]},
   "ink": { "subtitle": "subtitles.haki.impact", "sounds": ["haki:ink"] },

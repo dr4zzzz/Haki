@@ -14,18 +14,18 @@ final class PressureRing {
     private record Edge(int x,int y,int dx,int dy){}
     private record Sprite(List<Strip> strips,List<Edge> edges){}
     private static final List<Sprite> FRAMES=new ArrayList<>();
-    private static final int N=48;
+    private static final int N=24, CENTER=N/2+1;
     static {
         for(int frame=0;frame<8;frame++){
             int[][] pixels=new int[N+2][N+2];
-            double r=20+frame*.35;
+            double r=10+frame*.16;
             for(int y=1;y<=N;y++) for(int x=1;x<=N;x++){
-                double a=x-24.5,b=y-24.5,d=r-Math.hypot(a,b);
-                int sector=(int)((Math.atan2(b,a)+Math.PI)*12);
+                double a=x-CENTER+.5,b=y-CENTER+.5,d=r-Math.hypot(a,b);
+                int sector=(int)((Math.atan2(b,a)+Math.PI)*6);
                 int tooth=sector*13%17;
-                if(d>=0 && d<2.6-.18*frame && (frame<5 || tooth>2*(frame-5)))
-                    pixels[y][x]=d<.8?0xfff7f6ee:0xffd1cfd1;
-                if(d>4 && d<5.4 && tooth>5+frame) pixels[y][x]=0xffb5b3bf;
+                if(d>=0 && d<1.85-.105*frame && (frame<5 || tooth>2*(frame-5)))
+                    pixels[y][x]=d<1?0xfffaf8ed:0xffcbc9ce;
+                if(d>3 && d<4 && tooth>8+frame) pixels[y][x]=0xffb5b3bf;
             }
             List<Strip> strips=new ArrayList<>();
             List<Edge> edges=new ArrayList<>();
@@ -35,12 +35,12 @@ final class PressureRing {
                 if(pixels[y][x-1]!=color){
                     int end=x+1;
                     while(pixels[y][end]==color)end++;
-                    strips.add(new Strip(x-25,y-25,end-x,color));
+                    strips.add(new Strip(x-CENTER,y-CENTER,end-x,color));
                 }
-                if(pixels[y][x-1]==0)edges.add(new Edge(x-25,y-25,0,1));
-                if(pixels[y][x+1]==0)edges.add(new Edge(x-24,y-25,0,1));
-                if(pixels[y-1][x]==0)edges.add(new Edge(x-25,y-25,1,0));
-                if(pixels[y+1][x]==0)edges.add(new Edge(x-25,y-24,1,0));
+                if(pixels[y][x-1]==0)edges.add(new Edge(x-CENTER,y-CENTER,0,1));
+                if(pixels[y][x+1]==0)edges.add(new Edge(x-CENTER+1,y-CENTER,0,1));
+                if(pixels[y-1][x]==0)edges.add(new Edge(x-CENTER,y-CENTER,1,0));
+                if(pixels[y+1][x]==0)edges.add(new Edge(x-CENTER,y-CENTER+1,1,0));
             }
             FRAMES.add(new Sprite(strips,edges));
         }
@@ -48,11 +48,11 @@ final class PressureRing {
 
     static void draw(MatrixStack.Entry m,VertexConsumerProvider buffers,Vec3d origin,Vec3d normal,float age){
         if(age<0 || age>=7)return;
-        double t=age/7,r=.15+(normal.y<0?3.3:2.3)*t*(2-t),pixel=r/22;
+        double t=age/7,r=.15+(normal.y<0?3.3:2.3)*t*(2-t),pixel=r/11;
         Vec3d u=normal.crossProduct(Math.abs(normal.z)<.95?new Vec3d(0,0,1):new Vec3d(1,0,0)).normalize();
         Vec3d v=normal.crossProduct(u).multiply(pixel);
         u=u.multiply(pixel);
-        Vec3d lip=normal.multiply(-pixel*1.25);
+        Vec3d lip=normal.multiply(-pixel*.82);
         var sprite=FRAMES.get((int)(8*t));
         var out=buffers.getBuffer(INK);
         for(var row:sprite.strips){
