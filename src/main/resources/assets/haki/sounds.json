@@ -1,4 +1,5 @@
 {
+  "cast": {"sounds":["haki:cast"]},
   "rebound": {"sounds":["haki:rebound"]},
   "breach": {"sounds":["haki:breach"]},
   "crush": {"sounds":["haki:crush"]},

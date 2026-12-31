@@ -40,14 +40,14 @@ final class Skyfall {
         Vec3d point(){return new Vec3d(x,y,z);}
     }
     private static final Map<ServerPlayerEntity,Cast> casts=new IdentityHashMap<>();
-    static SoundEvent breach,crush,rebound;
+    static SoundEvent breach,crush,rebound,cast;
     static boolean busy(ServerPlayerEntity p){return casts.containsKey(p);}
     private static SoundEvent sound(String name){
         Identifier id=Identifier.of("haki",name);
         return Registry.register(Registries.SOUND_EVENT,id,SoundEvent.of(id));
     }
     static void init(){
-        breach=sound("breach"); crush=sound("crush"); rebound=sound("rebound");
+        breach=sound("breach"); crush=sound("crush"); rebound=sound("rebound"); cast=sound("cast");
         PayloadTypeRegistry.playC2S().register(Input.ID,PacketCodec.tuple(
                 PacketCodecs.VAR_INT,Input::action,PacketCodecs.VAR_INT,Input::target,Input::new));
         PayloadTypeRegistry.playS2C().register(Frame.ID,PacketCodec.tuple(

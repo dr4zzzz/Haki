@@ -200,17 +200,16 @@ public final class SkyView {
         }
         if(f.tick()==0){
             switch(f.phase()){
-                case DIRECT -> sound(mc,f,Skyfall.breach,1.3f,1.07f);
+                case DIRECT -> sound(mc,f,Skyfall.cast,.78f,1f);
                 case RISE -> {
-                    sound(mc,f,Skyfall.crush,.58f,1.03f);
                     // One local accent for the thrower even at max range. Bystanders hear it at contact.
                     if(mc.player==source){
                         mc.getSoundManager().play(new net.minecraft.client.sound.PositionedSoundInstance(
-                                Skyfall.rebound.getId(),net.minecraft.sound.SoundCategory.PLAYERS,.86f,
-                                .88f+mc.world.random.nextFloat()*.024f,
+                                Skyfall.rebound.getId(),net.minecraft.sound.SoundCategory.PLAYERS,.98f,
+                                .98f+mc.world.random.nextFloat()*.04f,
                                 net.minecraft.client.sound.SoundInstance.createRandom(),false,0,
                                 net.minecraft.client.sound.SoundInstance.AttenuationType.NONE,0,0,0,true));
-                    }else sound(mc,f,Skyfall.rebound,1.18f,.89f);
+                    }else sound(mc,f,Skyfall.rebound,1.35f,1f);
                 }
                 case MISS -> sound(mc,f,Skyfall.breach,.62f,1.35f);
                 case HIT -> sound(mc,f,Skyfall.crush,1.9f,.89f);
@@ -297,6 +296,14 @@ public final class SkyView {
                 (80-angle)*.010f+1.63f*back-.52f*snap,
                 h*(-.42f+.20f*back),h*(.45f-.25f*back+.16f*recoil+.23f*snap));
         if(h<0) q.rotateY((float)Math.PI);
+        // Rotate the actual held item around its grip before release. The
+        // camera looks along -Z, so local -X becomes the world throw's side.
+        if(time>0){
+            float wind=45-58*back+34*snap;
+            var side=new org.joml.Quaternionf().rotationY(-(float)Math.PI/2)
+                    .rotateZ(wind*.0174533f);
+            q.slerp(side,ease(time/2.25f));
+        }
         return q;
     }
     private static org.joml.Vector3f palm(float h,float angle,float time,float weight,float recoil){
@@ -428,7 +435,7 @@ public final class SkyView {
                 if(phase==MISS) size=MathHelper.lerp(ease(age/3),t.baseSize,size);
                 // The sprite's local Z is its face normal. Put it across the
                 // throw, then tumble around that normal so the head goes forward.
-                float turn=launch?360*age/FLIGHT:spin;
+                float turn=launch?34+326*age/FLIGHT:spin;
                 var orientation=new org.joml.Quaternionf().rotationY((t.heading+90)*.0174533f)
                         .rotateX(-1.18f*height).rotateZ((45+turn)*.0174533f);
                 if((phase==MISS || recall && t.earlyRecall) && t.missRotation!=null)
@@ -447,6 +454,8 @@ public final class SkyView {
                     offset.x*=ratio;offset.y*=ratio;
                     offset.rotate(ctx.camera().getRotation());
                     point=point.lerp(new Vec3d(offset.x,offset.y,offset.z),grip);
+                    // Keep advancing the tumble during the FOV handoff.
+                    if(launch) wrist.rotateZ((turn-34)*.0174533f);
                     orientation.slerp(new org.joml.Quaternionf(ctx.camera().getRotation()).mul(wrist),grip);
                     size=MathHelper.lerp(grip,size,.68f*ratio);
                 }else if(recall) size-=.5f*grip;
