@@ -214,11 +214,7 @@ public final class SkyView {
             m.scale(pose.scale.x*idle+.68f*weight,pose.scale.y*idle+.68f*weight,pose.scale.z*idle+.68f*weight);
             m.translate(.22*weight,.22*weight,0);
             renderer.renderItem(p,item,ModelTransformationMode.NONE,false,m,buffers,p.getWorld(),light,OverlayTexture.DEFAULT_UV,p.getId());
-            if(phase==AIM || phase==THROW || phase==CHARGE && a>14){
-                var ink=buffers.getBuffer(INK);
-                Vec3d head=new Vec3d(.23,.23,.052*h);
-                charge(m.peek(),ink,head,new Vec3d(-.24,-.24,.048*h),t,a,.85);
-            }
+            charge(m,buffers,t,a,h,true);
         }
         m.pop();
         return true;
@@ -235,7 +231,7 @@ public final class SkyView {
             float age=t.age(dt);
             int phase=t.f.phase();
             Vec3d point=t.previous.lerp(t.f.point(),dt).subtract(eye);
-            boolean first=p==mc.player && mc.options.getPerspective().isFirstPerson();
+
             if(t.flying()){
                 m.push();
                 float raised=switch(phase){
@@ -262,10 +258,7 @@ public final class SkyView {
             }
             var out=ctx.consumers().getBuffer(INK);
             var mat=m.peek();
-            if(!first && !p.isInvisibleTo(mc.player) && (phase==AIM || phase==THROW || phase==CHARGE && age>14)){
-                Vec3d grip=grip(p).add(p.getLerpedPos(dt).subtract(p.getPos())).subtract(eye);
-                charge(mat,out,grip.add(0,.43,0),grip,t,age,1);
-            }
+
             if(phase==RISE && age<4){
                 for(int i=0;i<3;i++){
                     double q=i*Math.PI*2/3;
@@ -294,34 +287,76 @@ public final class SkyView {
             }
             t.wakes.removeIf(w->clock-w.born>7);
             for(var w:t.wakes) wave(mat,out,w.at.subtract(eye),clock-w.born+dt,w.direction);
-            if(phase==HIT && age<10){
-                Vec3d foot=t.f.point().subtract(eye);
-                wave(mat,out,foot,age,0);
-                if(age<7) Dominion.discharge(mat,out,foot,p.getId(),age);
-                for(int i=0;i<17;i++){
-                    double q=2.4*i, u=age/10, r=(1.7+.82*Math.sin(7*i))*(1-(1-u)*(1-u));
-                    Vec3d chip=foot.add(Math.cos(q)*r,u*(1-u)*(1.4+2.2*Math.abs(Math.sin(i))),Math.sin(q)*r);
-                    Dominion.shard(mat,out,chip,q+age*.9,.086*(1-u),i%5==0?0xff93122a:0xff180e17);
-                }
-            }
+            if(phase==HIT && age<10) impact(mat,ctx.consumers(),t.f.point().subtract(eye),age,true);
         }
     }
-    private static void charge(MatrixStack.Entry m,VertexConsumer out,Vec3d head,Vec3d grip,Track t,float age,double scale){
-        boolean charged=t.f.phase()!=CHARGE;
-        if(t.f.phase()==AIM && age<5){
-            fork(m,out,head,head.add(.36,scale<1?2.1:11,.19),clock/2,.061*scale*(1-age/5));
-            fork(m,out,head,head.add(-.55,1.45,-.06),clock/2+4,.027*scale);
-        }
-        for(int i=0;i<(charged?6:3);i++){
-            double u=((clock+i*7)%23)/23.,q=5*u+i*2.4;
-            Vec3d pos=grip.lerp(head,u).add(.104*scale*Math.cos(q),0,.09*scale*Math.sin(q));
-            Dominion.shard(m,out,pos,q,.022*scale,i%2==0?0xffa40c25:0xff110911);
-        }
-        if(charged){
-            fork(m,out,grip,head,clock/3,.024*scale);
-            fork(m,out,head.add(-.19*scale,0,.05),head.add(.18*scale,.07,.05),clock/3+21,.033*scale);
-        }
+
+    private static final RenderLayer GRIP=sprite("grip"), FAULT=sprite("fault"),
+            STRIKE=sprite("fork"), BURST=sprite("burst");
+    private static RenderLayer sprite(String name){
+        return RenderLayer.getEntityCutoutNoCull(Dominion.texture(name));
     }
+    private static void frame(MatrixStack.Entry mat,VertexConsumerProvider buffers,RenderLayer layer,
+                              Vec3d origin,Vec3d right,Vec3d height,int frame,int color){
+        Vec3d a=origin.subtract(right),b=origin.add(right);
+        Dominion.tile(mat,buffers.getBuffer(layer),a.add(height),b.add(height),b,a,
+                0,(frame+.002f)/8,1,(frame+.998f)/8,color);
+    }
+    // Both held views use the baked item plane, including the player's handedness.
+    public static void third(LivingEntity owner,ItemStack stack,ModelTransformationMode mode,
+                             boolean left,MatrixStack m,VertexConsumerProvider buffers){
+        if(!stack.isOf(Items.MACE) || (mode!=ModelTransformationMode.THIRD_PERSON_LEFT_HAND
+                && mode!=ModelTransformationMode.THIRD_PERSON_RIGHT_HAND)
+                || left!=(owner.getMainArm()==Arm.LEFT)) return;
+        Track t=tracks.get(owner.getId());
+        if(t==null || t.flying()) return;
+        var model=MinecraftClient.getInstance().getItemRenderer().getModel(stack,owner.getWorld(),owner,owner.getId());
+        m.push();
+        model.getTransformation().getTransformation(mode).apply(left,m);
+        charge(m,buffers,t,t.f.tick(),left?-1:1,false);
+        m.pop();
+    }
+    private static void charge(MatrixStack m,VertexConsumerProvider buffers,Track t,float age,double hand,boolean first){
+        int stage=t.f.phase();
+        if(stage!=AIM && stage!=THROW && !(stage==CHARGE && age>=15)) return;
+        var mat=m.peek();
+        int f=((stage==CHARGE?t.f.tick():stage==THROW?t.f.tick()+3:t.f.tick())/2)%8;
+        // 32 sprite pixels per model unit. Leave the weapon face exposed.
+        int tint=stage==CHARGE?0xff81636c:0xffffffff;
+        for(int sign=-1;sign<=1;sign+=2){
+            frame(mat,buffers,GRIP,new Vec3d(0,-.75,sign*.038),
+                    new Vec3d(.75,0,0),new Vec3d(0,1.5,0),f,tint);
+        }
+        if(stage!=AIM || age>=7) return;
+        // Invert the wrist transform so the room's bolt stays upright as the
+        // wrist kicks back. Anchor the bottom row to the top of the mace.
+        var inv=new org.joml.Matrix4f(mat.getPositionMatrix()).invert();
+        var vertical=new org.joml.Vector3f(0,1,0);
+        if(!first) vertical.rotate(new org.joml.Quaternionf(MinecraftClient.getInstance().gameRenderer.getCamera().getRotation()).conjugate());
+        inv.transformDirection(vertical);
+        var side=inv.transformDirection(new org.joml.Vector3f(1,0,0));
+        Vec3d up=new Vec3d(vertical.x,vertical.y,vertical.z).multiply(first?1.85:10);
+        Vec3d right=new Vec3d(side.x,side.y,side.z).multiply(first?.44:2.35);
+        frame(mat,buffers,STRIKE,new Vec3d(.23,.23,.047*hand),right,up,
+                Math.min(7,(int)(age*8/7)),age<4?0xffd3afba:0xff865464);
+    }
+
+    // A single camera-facing plane per layer avoids crossed panels and cone geometry.
+    static void impact(MatrixStack.Entry mat,VertexConsumerProvider buffers,Vec3d foot,float age,boolean heavy){
+        if(age>=10 || age<0) return;
+        int f=Math.min(7,(int)(age*.8f));
+        double size=heavy?1:.61;
+        Vec3d right=new Vec3d(-foot.z,0,foot.x).normalize();
+        if(right.lengthSquared()<.1) right=new Vec3d(1,0,0);
+        Vec3d up=foot.normalize().crossProduct(right).multiply(-1);
+        if(up.lengthSquared()<.1) up=new Vec3d(0,1,0);
+        Vec3d base=foot.subtract(foot.normalize().multiply(.055));
+        frame(mat,buffers,FAULT,base.subtract(up.multiply(.68*size)),right.multiply(4.1*size),
+                up.multiply(2.73*size),f,0xffffffff);
+        if(age<8) frame(mat,buffers,BURST,base.subtract(foot.normalize().multiply(.024)).subtract(up.multiply(.1*size)),
+                right.multiply(2.65*size),up.multiply(2.65*size),(int)age,0xffa282a0);
+    }
+
     private static void fork(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,int seed,double width){
         double amp=Math.min(.48,b.distanceTo(a)*.23);
         Vec3d last=a;
@@ -338,19 +373,19 @@ public final class SkyView {
     }
     // Broken conical pressure fronts. Their trailing vanes point against travel.
     private static void wave(MatrixStack.Entry m,VertexConsumer out,Vec3d at,float age,int dir){
-        double t=age/(dir==0?10:7);
+        double t=age/7;
         if(t>=1) return;
-        double radius=.12+(dir==0?4.7:dir<0?3.3:2.3)*(1-(1-t)*(1-t));
+        double radius=.12+(dir<0?3.3:2.3)*(1-(1-t)*(1-t));
         for(int i=0;i<32;i++){
             if((i*13)%17<4) continue;
             double a=i*Math.PI/16,b=a+.204,k=.91+.09*Math.cos(i*7);
             Vec3d u=new Vec3d(Math.cos(a),0,Math.sin(a)),v=new Vec3d(Math.cos(b),0,Math.sin(b));
-            double r=radius*k, inner=r*(.78+.22*t),dy=dir==0?.05:-dir*r*.47;
-            Vec3d front=at.add(0,dy,0),back=front.add(0,(dir==0?.21:dir*.42)*(1-t),0);
-            int ink=dir==0?(i%3==0?0xff8b0c23:0xff180b10):(i%3==0?0xffb2a5ae:0xffeee5db);
+            double r=radius*k, inner=r*(.78+.22*t),dy=-dir*r*.47;
+            Vec3d front=at.add(0,dy,0),back=front.add(0,(dir*.42)*(1-t),0);
+            int ink=i%3==0?0xffb2a5ae:0xffeee5db;
             Dominion.quad(m,out,front.add(u.multiply(r)),front.add(v.multiply(r)),back.add(v.multiply(inner)),back.add(u.multiply(inner)),ink);
             if(i%4==0){
-                Vec3d tail=front.add(u.multiply(r*1.13)).add(0,(dir==0?.69:-dir*1.6)*(1-t),0);
+                Vec3d tail=front.add(u.multiply(r*1.13)).add(0,(-dir*1.6)*(1-t),0);
                 Dominion.quad(m,out,front.add(u.multiply(r)),front.add(v.multiply(r)),tail,tail,ink);
             }
         }

@@ -41,8 +41,8 @@ public final class Dominion {
             up=right.crossProduct(forward).normalize();
             double reach=Math.max(.78,Math.min(1.52,user.getEyePos().distanceTo(pos)*.68));
             blade=user.getEyePos().add(forward.multiply(reach)).subtract(up.multiply(.18*reach));
-            side=side.multiply(reach/44);
-            up=up.multiply(reach/44);
+            side=side.multiply(1.05*reach/44);
+            up=up.multiply(1.05*reach/44);
             // Mirror the hand, then shear the diagonal into a horizontal sweep.
             // The branches and square steps travel with the main stroke.
             if ((swing & 1)!=0) side=side.multiply(-1);
@@ -387,7 +387,7 @@ public final class Dominion {
         return rows;
     }
 
-    private static Identifier texture(String name) {
+    static Identifier texture(String name) {
         return Identifier.of("haki","textures/room/haki_"+name+".png");
     }
     private static final Identifier SKIN = texture("shell"), HAZE = texture("smoke"),
@@ -505,7 +505,7 @@ public final class Dominion {
                 .normal(m,0,1,0);
     }
 
-    private static void tile(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,Vec3d c,Vec3d d,
+    static void tile(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,Vec3d c,Vec3d d,
                              float u,float v,float right,float bottom,int color) {
         uv(m,out,a,1,u,v,color); uv(m,out,b,1,right,v,color);
         uv(m,out,c,1,right,bottom,color); uv(m,out,d,1,u,bottom,color);
@@ -656,7 +656,7 @@ public final class Dominion {
         for (int x=0;x<grid.length;x++) for (int y=0;y<42;) {
             int start=y,ink=grid[x][y++];
             while (y<42 && grid[x][y]==ink) y++;
-            if (ink!=0) runs.add(new Run(x,start-20,y-20,ink==2?0xff09030b:0xffed1028));
+            if (ink!=0) runs.add(new Run(x,start-20,y-20,ink==2?0xff09030b:0xff89132b));
         }
         return runs;
     }
@@ -671,33 +671,6 @@ public final class Dominion {
         }
     }
 
-    // Feet remain fixed through knockback. Each fork holds its shape for two ticks.
-    static void discharge(MatrixStack.Entry m,VertexConsumer out,Vec3d feet,int seed,float age) {
-        double fade=1-age/7,reach=Math.min(1,.5+age*.5);
-        var rng=new java.util.Random(seed*8191L+(int)(age*.5));
-        for (int i=0;i<6;i++) {
-            double angle=seed*.71+i*Math.PI/3;
-            Vec3d dir=new Vec3d(Math.cos(angle),0,Math.sin(angle));
-            Vec3d cross=new Vec3d(-dir.z,0,dir.x);
-            boolean high=i%2==0;
-            Vec3d last=feet;
-            for (int j=1;j<=7;j++) {
-                double t=j/7.,jitter=rng.nextDouble()-.5;
-                double y=high?t*(1.1+.42*Math.sin(seed+i))+.24*jitter:.015+.07*rng.nextDouble();
-                Vec3d next=feet.add(dir.multiply((high?.86:1.68)*t*reach))
-                        .add(cross.multiply(.44*jitter)).add(0,y*reach,0);
-                double width=(.076-.055*t)*fade;
-                line(m,out,last,next,width);
-                if (j==3 || j==5) {
-                    Vec3d fork=next.add(cross.multiply(j==3?.28:-.28)).add(0,high?.19:.04,0);
-                    line(m,out,next,fork,width*.61);
-                    line(m,out,fork,fork.add(dir.multiply(.27)).add(0,high?.28:.02,0),width*.29);
-                }
-                last=next;
-            }
-        }
-    }
-
     private static void renderContacts(MatrixStack stack,VertexConsumerProvider buffers,ClientWorld world,
                                        Vec3d eye,float dt) {
         for (var c:contacts) {
@@ -706,10 +679,11 @@ public final class Dominion {
             float time=clock-c.born+dt, life=time/9;
             int seed=c.born+c.attacker;
             boolean crit=c.kind==SwordImpact.CRIT;
-            if ((c.ground || c.kind==HARDEN) && time<8) {
-                float size=crit?0.76f:0.44f;
+            if (c.ground) SkyView.impact(stack.peek(),buffers,pos,time,false);
+            if (c.kind==HARDEN && time<8) {
+                float size=0.44f;
                 stack.push();
-                stack.translate(pos.x,crit ? pos.y+.03 : pos.y-size*.62,pos.z);
+                stack.translate(pos.x,pos.y-size*.62,pos.z);
                 stack.scale(size,size,size);
                 burst(stack.peek(),buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(BURST)),
                         Vec3d.ZERO,(int)time,seed);
@@ -720,7 +694,6 @@ public final class Dominion {
                 Vec3d center=c.blade.subtract(eye);
                 cut(stack.peek(),out,center,c.side,c.up,time);
             }
-            if (c.ground && time<7) discharge(stack.peek(),out,pos.add(0,.045,0),seed,time);
             if (c.kind==SwordImpact.FIST && time<7) {
                 stack.push();
                 stack.translate(pos.x,pos.y,pos.z);
