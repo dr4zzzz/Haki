@@ -105,10 +105,10 @@ public final class Knight {
                     ax,ay,z,pitch),player,m,buffers,light,silhouette);
             float progress = (t-(sword ? 35 : 37))/(sword ? 19 : 18);
             if (conquer && armed && !silhouette)
-                Coating.paint(arm,left,slim,true,m,buffers,light,elapsed,Math.min(15,elapsed*16/20));
+                Coating.paint(arm,left,slim,true,m,buffers,light,elapsed,Math.min(15,elapsed*16/20),HakiHud.low(player));
             if (!conquer && !silhouette && progress >= 0) {
                 Coating.paint(arm,left,slim,true,m,buffers,light,(int)t,
-                        Math.min(15,(int)(progress*15)));
+                        Math.min(15,(int)(progress*15)),HakiHud.low(player));
                 m.push();
                 arm.rotate(m);
                 m.translate(sign*(slim ? 0.5f : 1f)/16,0,0);

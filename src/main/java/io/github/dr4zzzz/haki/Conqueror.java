@@ -210,12 +210,22 @@ public final class Conqueror {
         return Math.max(0,critical*1.5f);
     }
 
+    // Compare with the surface at the mob, not the caster's Y. Trees and slopes
+    // should not shield a surface target. A solid ceiling above its head should.
+    private static boolean exposed(Wave wave,MobEntity mob) {
+        if (!mob.isAlive() || mob.isRemoved() || mob.getWorld()!=wave.world ||
+                mob.squaredDistanceTo(wave.center)>wave.radius*wave.radius) return false;
+        int top=wave.world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING_NO_LEAVES,
+                mob.getBlockX(),mob.getBlockZ());
+        return top<=mob.getBoundingBox().maxY;
+    }
+
     private static void select(Wave w) {
         Vec3d c = w.center;
         var world = w.world;
         if (w.targets == null) {
             var mobs = new ArrayList<>(world.getEntitiesByClass(MobEntity.class,new Box(c,c).expand(w.radius+1),
-                    m -> m.isAlive() && m.squaredDistanceTo(c) <= w.radius*w.radius));
+                    m -> exposed(w,m)));
             mobs.sort(Comparator.comparingDouble(MobEntity::getHealth).reversed()
                     .thenComparingDouble(m -> m.squaredDistanceTo(c)).thenComparingInt(MobEntity::getId));
             w.targets = new LinkedHashSet<>(mobs);
@@ -230,8 +240,7 @@ public final class Conqueror {
     private static void warn(Wave w) {
         select(w);
         for (var m:w.targets) {
-            if (!m.isAlive() || m.isRemoved() || m.getWorld()!=w.world ||
-                    m.squaredDistanceTo(w.center)>w.radius*w.radius) continue;
+            if (!exposed(w,m)) continue;
             send(w.world,w.center,new Cue(~w.player.getId(),WARNING,m.getX(),m.getY(),m.getZ()));
             break;
         }
@@ -244,8 +253,7 @@ public final class Conqueror {
         MobEntity mob=null;
         while (!w.targets.isEmpty()) {
             var candidate=w.targets.removeFirst();
-            if (!candidate.isAlive() || candidate.isRemoved() || candidate.getWorld()!=world
-                    || candidate.squaredDistanceTo(c)>w.radius*w.radius) continue;
+            if (!exposed(w,candidate)) continue;
             mob=candidate;
             w.targets.add(mob); // rotate to the tail, preserving the initial health order
             w.lastContact=mob.getPos();
@@ -279,7 +287,7 @@ public final class Conqueror {
             else if (repeat) mob.timeUntilRegen=old;
         }
         float level=w.hits==0 ? 1.55f : w.hits<3 ? 1.12f : 0.80f;
-        world.playSound(null,x,y,z,STRIKE,SoundCategory.PLAYERS,level,pitch(w.hits));
+        world.playSound(w.player,x,y,z,STRIKE,SoundCategory.PLAYERS,level,pitch(w.hits));
         world.spawnParticles(ParticleTypes.CRIT,x,y,z,10,0.24,0.3,0.24,0.28);
         w.due=tick+interval(w.hits++);
         return w.hits>=SHOTS;

@@ -21,7 +21,28 @@ import net.minecraft.util.math.Vec3d;
 public final class Dominion {
     private static final Identifier WHITE = Identifier.of("haki","textures/entity/fleck.png");
     private static final List<Effect> events = new ArrayList<>();
-    private static int clock;
+    private static int clock, localBeat;
+    private record Contact(ClientWorld world,Vec3d pos,int kind,int born,int attacker) {}
+    private static final List<Contact> contacts=new ArrayList<>();
+    private static final int HARDEN=4, BREAK=5;
+    private static void contact(ClientWorld world,Vec3d pos,int kind,int attacker) {
+        if (contacts.size()>=64) contacts.remove(0);
+        contacts.add(new Contact(world,pos,kind,clock,attacker));
+    }
+
+    static void coatingEffect(net.minecraft.entity.Entity user,boolean harden) {
+        if (!(user.getWorld() instanceof ClientWorld world) || user.isInvisible()) return;
+        contact(world,user.getPos().add(0,user.getHeight()*(harden?0.62:0.66),0),
+                harden?HARDEN:BREAK,user.getId());
+    }
+    // Preserve bearing, but cap attenuation for the caster and the local preview.
+    private static void hearStrike(ClientWorld world,Vec3d hit,int beat) {
+        Vec3d ear=MinecraftClient.getInstance().gameRenderer.getCamera().getPos();
+        Vec3d offset=hit.subtract(ear);
+        Vec3d sound=offset.lengthSquared()>9 ? ear.add(offset.normalize().multiply(3)) : hit;
+        world.playSound(sound.x,sound.y,sound.z,Conqueror.STRIKE,SoundCategory.PLAYERS,
+                beat==0?1.2f:1f,Conqueror.pitch(beat),false);
+    }
     private static boolean burstEnabled=true;
     private static final Identifier BURST=texture("burst"), FORK=texture("fork");
 
@@ -103,14 +124,18 @@ public final class Dominion {
                     continue;
                 }
                 events.add(new Effect(demo.world,~DEMO,mark,clock,37+i*19,clock+12));
-                demo.world.playSound(mark.x,mark.y,mark.z,Conqueror.STRIKE,SoundCategory.PLAYERS,
-                        1.1f,Conqueror.pitch(i),false);
+                hearStrike(demo.world,mark,i);
             }
             due+=Conqueror.interval(i);
         }
     }
 
     static void init() {
+        ClientPlayNetworking.registerGlobalReceiver(SwordImpact.Hit.ID,(hit,ctx) ->
+            ctx.client().execute(() -> {
+                var world=ctx.client().world;
+                if (world!=null) contact(world,new Vec3d(hit.x(),hit.y(),hit.z()),hit.kind(),hit.attacker());
+            }));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,access) -> dispatcher.register(
                 literal("hakitest").executes(c -> preview(false,false))
                     .then(literal("large").executes(c -> preview(false,true)))
@@ -123,7 +148,7 @@ public final class Dominion {
                 if (mc.world == null || mc.player == null) return;
                 if (cue.id() >= 0) {
                     events.removeIf(e -> e.id == cue.id());
-                    if (mc.player.getId()==cue.id()) Ritual.domain(mc.player,cue.target());
+                    if (mc.player.getId()==cue.id()) { localBeat=0; Ritual.domain(mc.player,cue.target()); }
                     if (cue.target()==Conqueror.ABORT) return;
                     int held=cue.target();
                     boolean winding=held==Conqueror.CHARGING;
@@ -138,6 +163,8 @@ public final class Dominion {
                     return;
                 }
                 if (cue.id() < 0) {
+                    if (~cue.id()==mc.player.getId())
+                        hearStrike(mc.world,new Vec3d(cue.x(),cue.y(),cue.z()),localBeat++);
                     if (cue.target()>=0 && ~cue.id()==mc.player.getId() && Ritual.conquering
                             && Ritual.playing(mc.player) && Ritual.locked(mc.player)) {
                         StrikeShot.contact(mc.world.getEntityById(cue.target()),
@@ -156,12 +183,24 @@ public final class Dominion {
             }));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (!client.isPaused()) { clock++; rehearse(client); }
+            contacts.removeIf(c -> c.world!=client.world || clock-c.born>=9);
             marks.removeIf(m -> m.world!=client.world || clock-m.start>=4);
             events.removeIf(e -> e.world != client.world || clock >= e.end ||
                     (e.charging() && clock-e.born>100 && e.world.getEntityById(e.id)==null));
         });
         WorldRenderEvents.END.register(ctx -> {
-            if (!Ritual.flash || !Ritual.conquering) return;
+            if (!Ritual.flash) return;
+            var local=MinecraftClient.getInstance().player;
+            if (!Ritual.conquering && local!=null) {
+                for (int i=contacts.size()-1;i>=0;i--) {
+                    Contact c=contacts.get(i);
+                    if (c.kind!=SwordImpact.CRIT || c.attacker!=local.getId() || c.world!=ctx.world()) continue;
+                    float age=clock-c.born+ctx.tickCounter().getTickDelta(false);
+                    if (age<2.25f) InkFrame.render(age);
+                    return;
+                }
+            }
+            if (!Ritual.conquering) return;
             var shot=StrikeShot.current(ctx.tickCounter().getTickDelta(false));
             if (shot!=null && shot.age()<2.25f) InkFrame.render(shot.age());
             else if (burstEnabled && MinecraftClient.getInstance().player!=null) {
@@ -175,10 +214,11 @@ public final class Dominion {
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING
                 .register(client -> InkFrame.close());
         WorldRenderEvents.AFTER_ENTITIES.register(ctx -> {
-            if ((events.isEmpty() && demo==null && marks.isEmpty()) || ctx.matrixStack()==null || ctx.consumers()==null) return;
+            if ((events.isEmpty() && demo==null && marks.isEmpty() && contacts.isEmpty()) || ctx.matrixStack()==null || ctx.consumers()==null) return;
             var entry = ctx.matrixStack().peek();
             var camera = ctx.camera().getPos();
             float dt = ctx.tickCounter().getTickDelta(false);
+            if (!contacts.isEmpty()) renderContacts(ctx.matrixStack(),ctx.consumers(),ctx.world(),camera,dt);
             if (demo!=null && demo.world==ctx.world() && MinecraftClient.getInstance().player!=null) {
                 float age=clock-demo.start+dt;
                 Vec3d at=demo.pos.subtract(camera);
@@ -497,22 +537,12 @@ public final class Dominion {
         float r=e.radius(t), left=e.end-e.born-t;
         float fall=Ritual.ease((14-left)/14);
         if (t<20 || e.charging()) {
-            // Rising chips and inward arcs while the player holds the stance.
+            // Rising chips while the player holds the stance.
             for (int i=0;i<24;i++) {
                 double a=i*2.4+t*.035,h=((i*13+t)%32)/32;
                 double rad=0.9+0.055*(i%13);
                 Vec3d p=c.add(Math.cos(a)*rad,0.08+h*h*1.75,Math.sin(a)*rad);
                 shard(m,out,p,a,0.055*(1-h)+0.025,i%5==0?0xffdc1730:0xff2b2122);
-            }
-            for (int i=0;i<3;i++) {
-                double a=t*.23+i*2.094;
-                Vec3d p=c.add(Math.cos(a)*1.5,0.1,Math.sin(a)*1.5);
-                for (int j=1;j<=6;j++) {
-                    double rad=1.5-j*.18+(j%2)*.19;
-                    Vec3d q=c.add(rad*Math.cos(a+j*.22),.12+j*.19,rad*Math.sin(a+j*.22));
-                    line(m,out,p,q,.027);
-                    p=q;
-                }
             }
         }
         if (r<0.25f) return;
@@ -582,6 +612,44 @@ public final class Dominion {
     private static void step(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,double width) {
         Vec3d cap=b.subtract(a).normalize().multiply(width);
         line(m,out,a.subtract(cap),b.add(cap),width);
+    }
+
+    private static void renderContacts(MatrixStack stack,VertexConsumerProvider buffers,ClientWorld world,
+                                       Vec3d eye,float dt) {
+        for (var c:contacts) {
+            if (c.world!=world || c.pos.squaredDistanceTo(eye)>48*48) continue;
+            Vec3d pos=c.pos.subtract(eye);
+            float time=clock-c.born+dt, life=time/9;
+            int seed=c.born+c.attacker;
+            boolean crit=c.kind==SwordImpact.CRIT;
+            if ((crit || c.kind==HARDEN) && time<8) {
+                float size=crit?0.76f:0.44f;
+                stack.push();
+                stack.translate(pos.x,pos.y-size*.62,pos.z);
+                stack.scale(size,size,size);
+                burst(stack.peek(),buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(BURST)),
+                        Vec3d.ZERO,(int)time,seed);
+                stack.pop();
+            }
+            var out=buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
+            if (c.kind==SwordImpact.FIST && time<7) {
+                stack.push();
+                stack.translate(pos.x,pos.y,pos.z);
+                stack.scale(.42f,.42f,.42f);
+                shock(stack.peek(),out,Vec3d.ZERO,time,seed);
+                stack.pop();
+            }
+            boolean block=c.kind==SwordImpact.BLOCK, breaking=c.kind==BREAK;
+            int count=crit?20:block||breaking?16:9;
+            double extent=(block?1.05:crit?1.24:0.72)*(1-(1-life)*(1-life));
+            for (int i=0;i<count;i++) {
+                double a=seed+i*2.39996,d=extent*(.6+.4*Math.sin(i*17));
+                double y=breaking?.28-life*life*1.25:extent*Math.sin(2.3*i)-.36*life*life;
+                Vec3d at=pos.add(d*Math.cos(a),y,d*Math.sin(a));
+                int color=block && i%3==0?0xffffb051:i%3==1?0xffda1232:0xff0b050f;
+                shard(stack.peek(),out,at,a+life*4,(breaking?.09:.055)*(1-life),color);
+            }
+        }
     }
 
     private static void burst(MatrixStack.Entry m,VertexConsumer out,Vec3d hit,int frame,int seed) {

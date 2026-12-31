@@ -31,6 +31,9 @@ final class HakiHud {
     private static boolean shown=true,practice;
     private static KeyBinding toggle;
     private static ItemStack knot;
+    static boolean low(net.minecraft.entity.Entity player) {
+        return player==MinecraftClient.getInstance().player && !practice && armTicks<15*Willpower.UNIT;
+    }
     static boolean unlocked() { return charge>=0 || practice; }
 
     static void init() {

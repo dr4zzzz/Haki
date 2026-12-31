@@ -129,7 +129,7 @@ public final class Ritual {
             }
             while (impact.wasPressed()) {
                 flash = !flash;
-                p.sendMessage(Text.literal("Conqueror’s impact frames " + (flash ? "on" : "off")), true);
+                p.sendMessage(Text.literal("Haki impact frames " + (flash ? "on" : "off")), true);
             }
             while (conquer.wasPressed()) {
                 if (heldBy==null && ClientPlayNetworking.canSend(Conqueror.Cast.ID)) {

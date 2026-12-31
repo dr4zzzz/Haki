@@ -1,47 +1,79 @@
 package io.github.dr4zzzz.haki;
 
-import java.util.HashSet;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
+import net.fabricmc.fabric.api.networking.v1.*;
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.codec.*;
+import net.minecraft.network.packet.CustomPayload;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.damage.*;
-import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.*;
-import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.*;
 import net.minecraft.util.Identifier;
 
-final class SwordImpact {
+public final class SwordImpact {
     private static final Identifier ID = Identifier.of("haki", "impact");
     private static final SoundEvent SOUND = SoundEvent.of(ID);
-    private static final Set<UUID> played = new HashSet<>();
-
+    static final int CUT=0, FIST=1, BLOCK=2, CRIT=3;
+    record Hit(int attacker,int kind,double x,double y,double z) implements CustomPayload {
+        static final Id<Hit> ID=new Id<>(Identifier.of("haki","armament_hit"));
+        static final PacketCodec<RegistryByteBuf,Hit> CODEC=PacketCodec.tuple(
+                PacketCodecs.VAR_INT,Hit::attacker,PacketCodecs.VAR_INT,Hit::kind,
+                PacketCodecs.DOUBLE,Hit::x,PacketCodecs.DOUBLE,Hit::y,PacketCodecs.DOUBLE,Hit::z,Hit::new);
+        public Id<Hit> getId() { return ID; }
+    }
+    private record Contact(ServerWorld world, Hit hit) {}
+    // Damage fires before vanilla sends its crit particles. Resolve the two signals
+    // at the end of the tick so a lethal hit or sweep doesn't play a second burst.
+    private static final Map<ServerPlayerEntity,Contact> contacts=new IdentityHashMap<>();
     static void init() {
         Registry.register(Registries.SOUND_EVENT, ID, SOUND);
-        ServerTickEvents.END_SERVER_TICK.register(server -> played.clear());
-        ServerLivingEntityEvents.AFTER_DAMAGE.register((victim, source, base, taken, blocked) -> {
-            if (!blocked && taken > 0) hit(victim, source);
+        PayloadTypeRegistry.playS2C().register(Hit.ID,Hit.CODEC);
+        ServerLivingEntityEvents.AFTER_DAMAGE.register((victim,source,base,taken,blocked) -> {
+            if (blocked || taken>0) hit(victim,source,blocked);
         });
-        ServerLivingEntityEvents.AFTER_DEATH.register(SwordImpact::hit);
+        ServerLivingEntityEvents.AFTER_DEATH.register((victim,source) -> hit(victim,source,false));
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            contacts.forEach(SwordImpact::emit);
+            contacts.clear();
+        });
     }
 
-    private static void hit(LivingEntity victim, DamageSource source) {
-        if (!source.isOf(DamageTypes.PLAYER_ATTACK)
-                || !(source.getAttacker() instanceof ServerPlayerEntity user)
-                || !Armament.active(user) || !user.getMainHandStack().isIn(ItemTags.SWORDS)
-                || !(victim.getWorld() instanceof ServerWorld world)) return;
-        // A sweeping attack can damage several targets in the same tick.
-        if (!played.add(user.getUuid())) return;
-        double y = victim.getBodyY(0.55);
-        world.playSound(null, victim.getX(), y, victim.getZ(), SOUND,
-                SoundCategory.PLAYERS, 1.0f, 0.92f + world.random.nextFloat() * 0.12f);
-        world.spawnParticles(ParticleTypes.SQUID_INK, victim.getX(), y, victim.getZ(),
-                6, 0.14, 0.13, 0.14, 0.06);
-        world.spawnParticles(ParticleTypes.CRIT, victim.getX(), y, victim.getZ(),
-                9, 0.15, 0.12, 0.15, 0.23);
+    private static void hit(LivingEntity victim,DamageSource source,boolean blocked) {
+        if (!source.isOf(DamageTypes.PLAYER_ATTACK) ||
+                !(source.getAttacker() instanceof ServerPlayerEntity user)) return;
+        queue(user,victim,blocked ? BLOCK : user.getMainHandStack().isEmpty() ? FIST : CUT);
+    }
+
+    public static void critical(ServerPlayerEntity user,net.minecraft.entity.Entity target) {
+        if (target instanceof LivingEntity victim) queue(user,victim,CRIT);
+    }
+
+    private static void queue(ServerPlayerEntity user,LivingEntity victim,int kind) {
+        if (!Armament.active(user) || !(victim.getWorld() instanceof ServerWorld world)) return;
+        if (kind!=CRIT && contacts.containsKey(user)) return;
+        var pos=victim.getPos().add(0,victim.getHeight()*0.55,0);
+        var dir=user.getEyePos().subtract(pos);
+        pos=pos.add(dir.normalize().multiply(Math.min(victim.getWidth()*0.5,dir.length()*0.6)));
+        contacts.put(user,new Contact(world,new Hit(user.getId(),kind,pos.x,pos.y,pos.z)));
+    }
+
+    private static void emit(ServerPlayerEntity user,Contact contact) {
+        Hit h=contact.hit;
+        var world=contact.world;
+        if (user.isRemoved() || user.getWorld()!=world) return;
+        for (var viewer:PlayerLookup.around(world,user.getPos(),48)) {
+            if (ServerPlayNetworking.canSend(viewer,Hit.ID)) ServerPlayNetworking.send(viewer,h);
+        }
+        boolean crit=h.kind==CRIT;
+        world.playSound(null,h.x,h.y,h.z,h.kind==BLOCK ? SoundEvents.BLOCK_ANVIL_HIT : SOUND,
+                SoundCategory.PLAYERS,crit?1.35f:h.kind==BLOCK?0.45f:0.82f,
+                crit?0.64f:h.kind==BLOCK?1.6f:0.94f+world.random.nextFloat()*0.1f);
+        if (crit) world.playSound(null,h.x,h.y,h.z,SoundEvents.ENTITY_WARDEN_HEARTBEAT,
+                SoundCategory.PLAYERS,1.2f,0.78f);
     }
 }
