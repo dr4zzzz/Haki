@@ -25,7 +25,7 @@ final class HakiHud {
     private static final int BURST=24, DEPART=BURST+6, DOCK=DEPART+10;
     private static final Identifier STATUS = Identifier.of("haki","textures/gui/status.png");
     private static final Identifier FLOW = Identifier.of("haki","textures/gui/knot_flow.png");
-    private static final int SCALE=2;
+    private static final float TARGET_SCALE=1.2f;
     private static int flowTick=-1;
     private static float fill, armFill;
     private static boolean shown=true,practice;
@@ -128,13 +128,16 @@ final class HakiHud {
         var mc=MinecraftClient.getInstance();
         var p=mc.player;
         if (!shown || !unlocked() || mc.options.hudHidden || p==null || !p.isAlive() || p.isSpectator()) return;
+        // Round to physical pixels to keep every source texel the same width.
+        double gui=mc.getWindow().getScaleFactor();
+        float scaleHud=(float)(Math.max(1,Math.round(gui*TARGET_SCALE))/gui);
         var m=d.getMatrices();
         if (age>=0 && age<DOCK) {
             float t=age+dt, travel=Ritual.ease((t-DEPART)/(DOCK-DEPART));
             float scale=(1.4f+1.1f*Ritual.ease(t/8))*(1-0.72f*travel);
             m.push();
-            m.translate(MathHelper.lerp(travel,d.getScaledWindowWidth()*0.5f,8f+47*SCALE),
-                    MathHelper.lerp(travel,d.getScaledWindowHeight()*0.52f,8f+13*SCALE)-18*Math.sin(travel*Math.PI),0);
+            m.translate(MathHelper.lerp(travel,d.getScaledWindowWidth()*0.5f,8f+47*scaleHud),
+                    MathHelper.lerp(travel,d.getScaledWindowHeight()*0.52f,8f+13*scaleHud)-18*Math.sin(travel*Math.PI),0);
             m.multiply(RotationAxis.POSITIVE_Z.rotation((float)(0.25*Math.sin(t*0.31))));
             m.scale(scale,scale,1);
             d.drawItem(knot,-8,-8);
@@ -143,19 +146,28 @@ final class HakiHud {
         }
         m.push();
         m.translate(8,8,0);
-        m.scale(SCALE,SCALE,1);
+        m.scale(scaleHud,scaleHud,1);
         float[] tint=RenderSystem.getShaderColor().clone();
         RenderSystem.setShaderColor(1,1,1,1);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        d.drawTexture(STATUS,0,0,0f,0f,94,26,94,26);
-        // Only the animated pixels of Tester 4, aligned with the centre rope.
-        if (full()) d.drawTexture(FLOW,39,4,0f,16f*Math.max(0,flowTick),16,16,16,672);
-        RenderSystem.disableBlend();
-
-        // Hide only the uncharged interior, leaving the original gold rims intact.
+        // Draw only the original texture. Undrawn texels reveal the world.
+        region(d,0,0,28,26);
+        region(d,32,0,30,26);
+        region(d,66,0,28,26);
         meter(d,28,practice || armTicks>=Willpower.CAP ? Willpower.CAP : armFill,Willpower.CAP);
         meter(d,62,practice || charge>=Haki.MAX ? Haki.MAX : fill,Haki.MAX);
+        if (full()) {
+            int frame=Math.max(0,flowTick);
+            d.drawTexture(FLOW,39,4,0f,16f*frame,16,16,16,672);
+            // The HUD rope extends two pixels beyond each end of the item sprite.
+            for (int n=1;n<=2;n++) {
+                d.drawTexture(FLOW,39-n,11,0f,16f*((frame+n)%42)+7,1,2,16,672);
+                d.drawTexture(FLOW,54+n,11,15f,16f*((frame+42-n)%42)+7,1,2,16,672);
+            }
+        }
+        RenderSystem.disableBlend();
+
         // The supplied icon already shows the coated edge. Restore only
         // the two edge pixels per step when inactive, sampling its teal palette.
         if (!Coating.active(p)) {
@@ -189,10 +201,23 @@ final class HakiHud {
 
     private static void meter(DrawContext d,int x,float amount,int cap) {
         int rows=amount>=cap ? 18 : amount<=0 ? 0 : MathHelper.clamp(Math.round(18*amount/cap),1,17);
-        if (rows==18) return;
-        int empty=0xff1a0908;
-        d.fill(x+1,4,x+3,5,empty);
-        if (rows<17) d.fill(x,5,x+4,Math.min(21,22-rows),empty);
-        if (rows==0) d.fill(x+1,21,x+3,22,empty);
+        if (rows==18) {
+            region(d,x,0,4,26);
+            return;
+        }
+        region(d,x,0,4,4);
+        region(d,x,4,1,1);
+        region(d,x+3,4,1,1);
+        if (rows>0) {
+            region(d,x,22-rows,4,4+rows);
+        } else {
+            region(d,x,21,1,1);
+            region(d,x+3,21,1,1);
+            region(d,x,22,4,4);
+        }
+    }
+
+    private static void region(DrawContext d,int x,int y,int w,int h) {
+        d.drawTexture(STATUS,x,y,(float)x,(float)y,w,h,94,26);
     }
 }
