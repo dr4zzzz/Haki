@@ -25,7 +25,7 @@ final class Skyfall {
     static final int BEGIN=0, KEEP=1, CANCEL=2, FIRE=3;
     static final int OFF=0, CHARGE=1, AIM=2, THROW=3, RISE=4, HANG=5, FALL=6,
             HIT=7, RETURN=8, CATCH=9, MISS=10;
-    static final int WINDUP=26, RANGE=32;
+    static final int WINDUP=26, RANGE=32, ALTITUDE=64;
     static final float DAMAGE=18f;
     record Input(int action,int target) implements CustomPayload {
         static final Id<Input> ID=new Id<>(Identifier.of("haki","sky_input"));
@@ -39,7 +39,7 @@ final class Skyfall {
         Vec3d point(){return new Vec3d(x,y,z);}
     }
     private static final Map<ServerPlayerEntity,Cast> casts=new IdentityHashMap<>();
-    private static SoundEvent breach,crush;
+    static SoundEvent breach,crush;
     static boolean busy(ServerPlayerEntity p){return casts.containsKey(p);}
     private static SoundEvent sound(String name){
         Identifier id=Identifier.of("haki",name);
@@ -160,7 +160,7 @@ final class Skyfall {
                     if(hit==null || hit.getId()!=requested || !allowed(hit)) return false;
                     target=hit;enter(THROW);return true;
                 }
-                if(phase==CHARGE && tick>=WINDUP){enter(AIM);play(Conqueror.STRIKE,1.18f,.78f);}
+                if(phase==CHARGE && tick>=WINDUP){enter(AIM);}
                 return true;
             }
             if(phase>=THROW && phase<=FALL && (!allowed(target)
@@ -181,21 +181,20 @@ final class Skyfall {
                 case RISE -> {
                     double u=tick/11.0, side=Math.max(0,(tick-2)/9.0);
                     double horizontal=side*side*(3-2*side);
-                    Vec3d peak=target.getPos().add(0,32,0);
+                    Vec3d peak=target.getPos().add(0,ALTITUDE,0);
                     Vec3d to=start.lerp(peak,horizontal);
                     to=new Vec3d(to.x,start.y+(peak.y-start.y)*(1-Math.pow(1-u,2.4)),to.z);
                     if(move(to) && tick==11) enter(HANG);
                 }
                 case HANG -> {
-                    if(move(target.getPos().add(0,32+.16*Math.sin(tick*Math.PI/10),0)) && tick==20){
-                        enter(FALL);play(breach,2.6f,.76f);
+                    if(move(target.getPos().add(0,ALTITUDE+.16*Math.sin(tick*Math.PI/10),0)) && tick==20){
+                        enter(FALL);
                     }
                 }
                 case FALL -> {
                     double u=tick/8.0;
                     Vec3d foot=target.getPos().add(0,.08,0);
                     if(!move(start.lerp(foot,.08*u+.92*u*u))) break;
-                    if(tick==5) play(breach,2.1f,1.18f);
                     if(tick==8){
                         if(!allowed(target) || !target.damage(world.getDamageSources().indirectMagic(p,p),DAMAGE)){
                             miss();break;

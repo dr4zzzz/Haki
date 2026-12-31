@@ -24,22 +24,51 @@ public final class SkyView {
     private static boolean held;
     private static int clock,started,choice=-1,kick=-100,selectedAt;
     private static net.minecraft.client.world.ClientWorld scene;
-    private static float dim,force;
-    private static final RenderLayer INK=RenderLayer.getEntityCutoutNoCull(Identifier.of("haki","textures/entity/fleck.png"));
+    private static float dim,oldDim,force;
     private static final class Track {
         Frame f;
-        Vec3d previous;
+        // Ordered server samples. All render passes sample the same segment and fraction.
+        final Deque<Frame> pending=new ArrayDeque<>();
+        Frame prior;
+        double cursor=-.45, stamp=Double.NaN;
+        int serial;
+        float fraction,chargedAt;
+        float time(){return serial+fraction;}
+        float age(){return f.tick()+fraction;}
+        float missLift;
+        int handLight=-1;
+        org.joml.Quaternionf lastFlight,missRotation;
+        float lastSize=1.18f;
+        float handFov=1;
+        boolean returningFromHit;
+        float baseSize=1.18f;
         ItemStack mace;
         int last;
         float heading;
         final List<Wake> wakes=new ArrayList<>();
         Track(Frame frame,ItemStack stack){
-            previous=frame.point(); mace=stack.isOf(Items.MACE)?stack.copy():new ItemStack(Items.MACE);
+            f=frame; mace=stack.isOf(Items.MACE)?stack.copy():new ItemStack(Items.MACE);
         }
-        float age(float dt){return f.tick()+dt;}
+        Vec3d point(){
+            Frame next=pending.peekFirst();
+            if(next==null || next.phase()==OFF) return f.point();
+            Vec3d a=f.point(),b=next.point();
+            var it=pending.iterator();it.next();
+            Frame after=it.hasNext()?it.next():null;
+            Vec3d before=prior==null || f.phase()==RISE && f.tick()==0 ? a : prior.point();
+            Vec3d c=after==null || after.phase()==OFF?b.add(b.subtract(a)):after.point();
+            return new Vec3d(curve(before.x,a.x,b.x,c.x,fraction),
+                    curve(before.y,a.y,b.y,c.y,fraction),curve(before.z,a.z,b.z,c.z,fraction));
+        }
         boolean flying(){return f.phase()>=RISE && f.phase()!=CATCH;}
     }
     private record Wake(Vec3d at,int born,int direction){}
+    // Limited Hermite tangents preserve the exact endpoints, including a stop or reversal.
+    private static double slope(double a,double b){return a*b<=0?0:2*a*b/(a+b);}
+    private static double curve(double p,double a,double b,double n,double u){
+        double d=b-a,v=1-u;
+        return a+d*u*u*(3-2*u)+u*v*(v*slope(a-p,d)-u*slope(d,n-b));
+    }
     private static Track local(){
         var p=MinecraftClient.getInstance().player;
         return p==null?null:tracks.get(p.getId());
@@ -59,38 +88,84 @@ public final class SkyView {
     }
     public static int color(Entity e){return e.getWorld().isClient()?outlines.getOrDefault(e.getId(),-1):-1;}
     private static void reset(){
-        tracks.clear();outlines.clear();held=false;dim=force=0;choice=-1;
+        tracks.clear();outlines.clear();held=false;oldDim=dim=force=0;choice=-1;
     }
     static void init(){
         ClientPlayConnectionEvents.DISCONNECT.register((h,mc)->reset());
         ClientPlayNetworking.registerGlobalReceiver(Frame.ID,(f,ctx)->ctx.client().execute(()->receive(ctx.client(),f)));
         ClientTickEvents.END_CLIENT_TICK.register(SkyView::tick);
+        WorldRenderEvents.START.register(ctx->advance(MinecraftClient.getInstance(),clock+(double)ctx.tickCounter().getTickDelta(false)));
         WorldRenderEvents.AFTER_ENTITIES.register(SkyView::draw);
         WorldRenderEvents.END.register(ctx->{
-            if(dim>.001f) InkFrame.shade(dim);
+            float darkness=MathHelper.lerp(ctx.tickCounter().getTickDelta(false),oldDim,dim);
+            if(darkness>.001f) InkFrame.shade(darkness);
             Track t=local();
             if(t==null || !Ritual.flash) return;
-            int phase=t.f.phase(),age=t.f.tick();
-            if((phase==RISE && age<5) || (phase==HIT && age<5))
-                InkFrame.render(-1-(age+ctx.tickCounter().getTickDelta(false))/5f);
+            if(t.f.phase()==HIT && t.age()<5) InkFrame.render(-1-t.age()/5f);
         });
     }
     private static void receive(MinecraftClient mc,Frame f){
         if(mc.world==null || mc.player==null) return;
         if(scene!=mc.world){reset();scene=mc.world;}
         if(f.phase()==OFF){
-            tracks.remove(f.owner());
+            Track t=tracks.get(f.owner());
+            if(t!=null && (t.flying() || t.f.phase()==CATCH)) t.pending.addLast(f);
+            else tracks.remove(f.owner());
             if(f.owner()==mc.player.getId()) held=false;
             return;
         }
+        if(!(mc.world.getEntityById(f.owner()) instanceof PlayerEntity user)) return;
+        Track t=tracks.get(f.owner());
+        if(t==null || f.phase()==CHARGE && f.tick()==1){
+            t=new Track(f,user.getMainHandStack());
+            t.heading=-user.getYaw();
+            tracks.put(f.owner(),t);
+            cue(mc,t,f);
+        } else t.pending.addLast(f);
+        t.last=clock;
+    }
+    // Never reset interpolation to the client tick fraction when a packet arrives.
+    // A short look-ahead absorbs staggered delivery. Catch up gently after bursts.
+    private static void advance(MinecraftClient mc,double now){
+        if(mc.isPaused() || mc.world!=scene || mc.player==null) return;
+        for(var it=tracks.values().iterator();it.hasNext();){
+            Track t=it.next();
+            double elapsed=Double.isNaN(t.stamp)?0:Math.max(0,now-t.stamp);
+            t.stamp=now;
+            double backlog=t.pending.size()-t.cursor-elapsed;
+            t.cursor+=elapsed*(1+MathHelper.clamp((backlog-1)*.042,-.05,.18));
+            if(t.pending.size()>10) t.cursor=Math.max(t.cursor,t.pending.size()-2);
+            while(t.cursor>=1 && !t.pending.isEmpty()){
+                Frame next=t.pending.removeFirst();
+                if(next.phase()==OFF){it.remove(); break;}
+                if(next.phase()==MISS && next.tick()==0){
+                    t.missLift=lift(t,t.f.tick()+1);
+                    t.missRotation=t.lastFlight;
+                    t.baseSize=t.lastSize;
+                }
+                if(next.phase()==RETURN && next.tick()==0) t.returningFromHit=t.f.phase()==HIT;
+                t.prior=t.f;t.f=next;t.cursor--;t.serial++;
+                cue(mc,t,next);
+            }
+            if(t.pending.isEmpty()) t.cursor=Math.min(t.cursor,0);
+            t.fraction=(float)Math.max(t.cursor,0);
+        }
+    }
+    private static void sound(MinecraftClient mc,Frame f,net.minecraft.sound.SoundEvent event,float volume,float pitch){
+        Vec3d at=f.point();
+        mc.world.playSound(at.x,at.y,at.z,event,net.minecraft.sound.SoundCategory.PLAYERS,
+                volume*(.98f+.04f*mc.world.random.nextFloat()),pitch*(.98f+.04f*mc.world.random.nextFloat()),false);
+    }
+    private static void cue(MinecraftClient mc,Track t,Frame f){
         var source=mc.world.getEntityById(f.owner());
-        if(!(source instanceof PlayerEntity user)) return;
-        Track t=tracks.computeIfAbsent(f.owner(),id->new Track(f,user.getMainHandStack()));
-        if(t.f==null || f.phase()<=THROW) t.heading=-user.getYaw();
-        if(t.f!=null) t.previous=t.f.point();
-        t.f=f;t.last=clock;
+        if(f.phase()==AIM && f.tick()==0){
+            t.chargedAt=t.serial;
+            sound(mc,f,Conqueror.STRIKE,1.18f,.78f);
+        }
+        if(f.phase()==FALL && (f.tick()==0 || f.tick()==5))
+            sound(mc,f,Skyfall.breach,f.tick()==0?5.6f:3.6f,f.tick()==0?.76f:1.18f);
         if((f.phase()==RISE && f.tick()==0) || f.phase()==FALL && (f.tick()==3 || f.tick()==5 || f.tick()==7))
-            t.wakes.add(new Wake(f.point(),clock,f.phase()==RISE?1:-1));
+            t.wakes.add(new Wake(f.point(),t.serial,f.phase()==RISE?1:-1));
         if(f.phase()==HIT && f.tick()==0){
             float power=(float)Math.max(0,1-mc.player.getPos().distanceTo(f.point())/38);
             if(power>0){kick=clock;force=power;}
@@ -118,6 +193,7 @@ public final class SkyView {
                 held=false;aiming=false;
             } else if((clock-started)%12==0) ClientPlayNetworking.send(new Input(KEEP,-1));
         }
+        oldDim=dim;
         dim=MathHelper.clamp(dim+(aiming?.095f:-.16f),0,1);
         outlines.clear();
         if(aiming){
@@ -145,10 +221,11 @@ public final class SkyView {
     private static float lift(Track t,float a){
         return switch(t.f.phase()){
             case CHARGE -> 84*ease(a/22)-8*(float)Math.sin(Math.PI*ease(a/9));
-            case AIM -> 84+4*(1-ease(a/5));
+            case AIM -> 84+4*ease(a/1.3f)*(1-ease((a-1.3f)/3.7f));
             case THROW -> 84-29*ease(a/3)+113*ease((a-3)/3);
             case RISE -> 168-137*ease((a-1)/10);
-            case HANG,FALL,HIT,MISS -> 31;
+            case HANG,FALL,HIT -> 31;
+            case MISS -> MathHelper.lerp(ease(a/3),t.missLift,31f);
             case RETURN -> 31+62*ease((a-3)/9);
             case CATCH -> 93-39*ease(a/3)+23*ease((a-3)/4)-77*ease((a-7)/5);
             default -> 0;
@@ -159,11 +236,11 @@ public final class SkyView {
         if(t==null || !(user instanceof PlayerEntity) || !user.getMainHandStack().isOf(Items.MACE)) return;
         boolean right=user.getMainArm()==Arm.RIGHT;
         var arm=right?model.rightArm:model.leftArm;
-        float a=t.age(MathHelper.clamp(anim-user.age,0,1));
+        float a=t.age();
         float weight=t.f.phase()==CHARGE?ease(a/6):t.f.phase()==CATCH?1-ease((a-7)/5):1;
         arm.pitch=MathHelper.lerp(weight,arm.pitch,-lift(t,a)*.0174533f);
-        arm.yaw=(right?-.13f:.13f)*weight;
-        arm.roll=(right?.09f:-.09f)*weight;
+        arm.yaw=MathHelper.lerp(weight,arm.yaw,right?-.13f:.13f);
+        arm.roll=MathHelper.lerp(weight,arm.roll,right?.09f:-.09f);
     }
     public static boolean absent(LivingEntity entity,Arm arm,ItemStack stack){
         Track t=tracks.get(entity.getId());
@@ -174,7 +251,9 @@ public final class SkyView {
         Track t=tracks.get(p.getId());
         if(t==null || hand!=Hand.MAIN_HAND || !item.isOf(Items.MACE)) return false;
         int phase=t.f.phase();
-        float a=t.age(dt),angle=lift(t,a);
+        t.handLight=light;
+        t.handFov=Math.abs(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix().m11());
+        float a=t.age(),angle=lift(t,a);
         float weight=phase==CHARGE?ease(a/17):phase==CATCH?1-ease((a-6)/6):1;
         boolean left=p.getMainArm()==Arm.LEFT;
         float h=left?-1:1;
@@ -183,7 +262,7 @@ public final class SkyView {
         float recoil=phase==CATCH?ease(a/3)*(1-ease((a-3)/5)):0;
         float x=h*(.56f-weight*.18f+.09f*pull);
         float y=-.52f+weight*(.29f-.43f*(float)Math.cos(bend))-.08f*recoil;
-        if(phase==AIM && a<5) y-=.052f*(1-ease(a/5));
+        if(phase==AIM && a<5) y-=.052f*ease(a/1.3f)*(1-ease((a-1.3f)/3.7f));
         float z=-.72f+weight*(.25f-.48f*(float)Math.sin(bend))+.16f*pull+.14f*recoil;
         var mc=MinecraftClient.getInstance();
         m.push();
@@ -228,71 +307,93 @@ public final class SkyView {
         float dt=ctx.tickCounter().getTickDelta(false);
         for(var t:tracks.values()){
             if(!(ctx.world().getEntityById(t.f.owner()) instanceof PlayerEntity p)) continue;
-            float age=t.age(dt);
+            float age=t.age();
             int phase=t.f.phase();
-            Vec3d point=t.previous.lerp(t.f.point(),dt).subtract(eye);
-
+            Vec3d point=t.point().subtract(eye);
             if(t.flying()){
-                m.push();
-                float raised=switch(phase){
-                    case HIT -> .31f;
-                    case RETURN -> .31f*(1-ease(age/4));
+                boolean first=p==mc.player && mc.options.getPerspective().isFirstPerson();
+                boolean recall=phase==RETURN,launch=phase==RISE;
+                float grip=launch?1-ease(age/1.75f):recall?ease((age-9)/3):0;
+                float height=switch(phase){
+                    case RISE -> ease(age/8);
+                    case HANG -> 1;
+                    case FALL -> 1-ease(age/8);
                     default -> 0;
                 };
-                m.translate(point.x,point.y+raised,point.z);
                 float spin=switch(phase){
                     case RISE -> 360*ease(age/11);
                     case HANG -> 180*ease((age-14)/6);
                     case RETURN -> 180+540*ease(age/12);
                     default -> 180;
                 };
-                // Keep the flight orientation independent of where the caster looks after release.
-                m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(t.heading+28));
-                m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45+spin));
-                float size=phase==RETURN?1.18f-.5f*ease((age-8)/4):
-                        phase==RISE?.68f+.5f*ease(age/3):1.18f;
+                float size=launch?.68f+.5f*ease(age/3):1.18f;
+                if(phase==MISS) size=MathHelper.lerp(ease(age/3),t.baseSize,size);
+                // Turn the broad face toward the ground at the apex so the
+                // item doesn't disappear edge-on when seen from underneath.
+                var orientation=new org.joml.Quaternionf().rotationY((t.heading+28)*.0174533f)
+                        .rotateX(-1.18f*height).rotateZ((45+spin)*.0174533f);
+                if(phase==MISS && t.missRotation!=null)
+                    orientation=new org.joml.Quaternionf(t.missRotation).slerp(orientation,ease(age/3));
+                float raise=phase==HIT?.31f:recall && t.returningFromHit?.31f*(1-ease(age/4)):
+                        phase==FALL?.31f*ease((age-7)):0;
+                point=point.add(0,raise,0);
+                if(first && grip>0){
+                    // Match the held renderer's FOV, pivot and wrist at both boundaries.
+                    float ratio=MathHelper.clamp(t.handFov/Math.abs(ctx.projectionMatrix().m11()),.45f,2.5f);
+                    float angle=launch?168:93,h=p.getMainArm()==Arm.RIGHT?1:-1;
+                    float rad=angle*.0174533f;
+                    var wrist=new org.joml.Quaternionf().rotationXYZ((80-angle)*.010f,-.42f*h,.45f*h);
+                    if(h<0) wrist.rotateY((float)Math.PI);
+                    var offset=new org.joml.Vector3f(.22f,.22f,0).mul(.68f).rotate(wrist)
+                            .add(.38f*h,-.23f-.43f*(float)Math.cos(rad),-.47f-.48f*(float)Math.sin(rad));
+                    offset.x*=ratio;offset.y*=ratio;
+                    offset.rotate(ctx.camera().getRotation());
+                    point=point.lerp(new Vec3d(offset.x,offset.y,offset.z),grip);
+                    orientation.slerp(new org.joml.Quaternionf(ctx.camera().getRotation()).mul(wrist),grip);
+                    size=MathHelper.lerp(grip,size,.68f*ratio);
+                }else if(recall) size-=.5f*grip;
+                t.lastSize=size;t.lastFlight=orientation;
+                m.push();
+                m.translate(point.x,point.y,point.z);
+                m.multiply(orientation);
                 m.scale(size,size,size);
+                int environment=WorldRenderer.getLightmapCoordinates(ctx.world(),BlockPos.ofFloored(point.add(eye)));
+                int heldLight=first && t.handLight>=0?t.handLight:mc.getEntityRenderDispatcher().getLight(p,dt);
+                int light=blendLight(environment,heldLight,grip);
                 mc.getItemRenderer().renderItem(p,t.mace,ModelTransformationMode.NONE,false,m,ctx.consumers(),
-                        ctx.world(),LightmapTextureManager.MAX_LIGHT_COORDINATE,OverlayTexture.DEFAULT_UV,p.getId());
+                        ctx.world(),light,OverlayTexture.DEFAULT_UV,p.getId());
                 m.pop();
             }
-            var out=ctx.consumers().getBuffer(INK);
             var mat=m.peek();
-
-            if(phase==RISE && age<4){
-                for(int i=0;i<3;i++){
-                    double q=i*Math.PI*2/3;
-                    fork(mat,out,point,point.add(1.25*Math.cos(q),-2.8,1.25*Math.sin(q)),
-                            i+clock/2,.051*(1-age/4));
+            if(phase==RISE || phase==FALL || phase==HANG || phase==RETURN){
+                Vec3d velocity=t.pending.isEmpty()?Vec3d.ZERO:t.pending.getFirst().point().subtract(t.f.point());
+                Vec3d right=axis(ctx.camera(),1,0),up=axis(ctx.camera(),0,1);
+                int cell=(int)(t.time()*1.4)%8;
+                if(phase==HANG){
+                    frame(mat,ctx.consumers(),GRIP,point.subtract(up.multiply(.94)),right.multiply(1.08),
+                            up.multiply(2.16),cell,0xffffffff);
+                }else{
+                    boolean down=phase==FALL;
+                    double speed=velocity.length();
+                    Vec3d motion=velocity.subtract(point.normalize().multiply(velocity.dotProduct(point.normalize())));
+                    Vec3d tail=motion.lengthSquared()>.01?motion.normalize().multiply(-1):up.multiply(down?1:-1);
+                    Vec3d across=tail.crossProduct(point.normalize()).normalize();
+                    if(across.lengthSquared()<.01) across=right;
+                    double width=down?1.42:phase==RETURN?.54:.94;
+                    double length=down?2.45+.37*speed:1.1+.36*speed;
+                    double fade=launchFade(phase,age);
+                    if(fade>.01) frame(mat,ctx.consumers(),WAKE,point.add(tail.multiply(length*fade)),
+                            across.multiply(width*fade),tail.multiply(-length*fade),cell,0xffffffff);
                 }
             }
-            if(phase==RISE || phase==FALL || phase==RETURN || phase==HANG){
-                Vec3d velocity=t.f.point().subtract(t.previous);
-                int density=phase==FALL?5:phase==RISE?3:2;
-                for(int i=0;i<density;i++){
-                    double q=2*Math.PI*i/density+clock*.17;
-                    Vec3d tail=point.subtract(velocity.multiply(.35+.14*i))
-                            .add(Math.cos(q)*.44,(phase==HANG?.37:0),Math.sin(q)*.44);
-                    fork(mat,out,point,tail,clock/2+i,phase==FALL?.061:.028);
-                }
-                if(phase==FALL || phase==RISE){
-                    for(int i=0;i<9;i++){
-                        double q=i*2.4,d=.22+((clock+i*7)%9)*.068;
-                        Vec3d tip=point.add(d*Math.cos(q),0,d*Math.sin(q));
-                        Vec3d end=tip.subtract(velocity.multiply(.21+.052*i));
-                        Vec3d w=new Vec3d(-.035*Math.sin(q),0,.035*Math.cos(q));
-                        Dominion.quad(mat,out,tip.add(w),tip.subtract(w),end,end,i%3==1?0xff820e20:0xff22131b);
-                    }
-                }
-            }
-            t.wakes.removeIf(w->clock-w.born>7);
-            for(var w:t.wakes) wave(mat,out,w.at.subtract(eye),clock-w.born+dt,w.direction);
+            t.wakes.removeIf(w->t.time()-w.born>=7);
+            for(var w:t.wakes) pressure(mat,ctx.consumers(),ctx.camera(),w.at.subtract(eye),t.time()-w.born,w.direction);
             if(phase==HIT && age<10) impact(mat,ctx.consumers(),t.f.point().subtract(eye),age,true);
         }
     }
 
     private static final RenderLayer GRIP=sprite("grip"), FAULT=sprite("fault"),
-            STRIKE=sprite("fork"), BURST=sprite("burst");
+            STRIKE=sprite("fork"), BURST=sprite("burst"), PRESSURE=sprite("pressure"), WAKE=sprite("wake");
     private static RenderLayer sprite(String name){
         return RenderLayer.getEntityCutoutNoCull(Dominion.texture(name));
     }
@@ -313,21 +414,22 @@ public final class SkyView {
         var model=MinecraftClient.getInstance().getItemRenderer().getModel(stack,owner.getWorld(),owner,owner.getId());
         m.push();
         model.getTransformation().getTransformation(mode).apply(left,m);
-        charge(m,buffers,t,t.f.tick(),left?-1:1,false);
+        charge(m,buffers,t,t.age(),left?-1:1,false);
         m.pop();
     }
     private static void charge(MatrixStack m,VertexConsumerProvider buffers,Track t,float age,double hand,boolean first){
         int stage=t.f.phase();
-        if(stage!=AIM && stage!=THROW && !(stage==CHARGE && age>=15)) return;
+        if(stage!=AIM && stage!=THROW) return;
         var mat=m.peek();
-        int f=((stage==CHARGE?t.f.tick():stage==THROW?t.f.tick()+3:t.f.tick())/2)%8;
+        float contact=t.time()-t.chargedAt;
+        int f=((int)(contact/2))%8;
         // 32 sprite pixels per model unit. Leave the weapon face exposed.
-        int tint=stage==CHARGE?0xff81636c:0xffffffff;
+        int tint=0xffffffff;
         for(int sign=-1;sign<=1;sign+=2){
             frame(mat,buffers,GRIP,new Vec3d(0,-.75,sign*.038),
                     new Vec3d(.75,0,0),new Vec3d(0,1.5,0),f,tint);
         }
-        if(stage!=AIM || age>=7) return;
+        if(stage!=AIM || contact>=7) return;
         // Invert the wrist transform so the room's bolt stays upright as the
         // wrist kicks back. Anchor the bottom row to the top of the mace.
         var inv=new org.joml.Matrix4f(mat.getPositionMatrix()).invert();
@@ -357,37 +459,26 @@ public final class SkyView {
                 right.multiply(2.65*size),up.multiply(2.65*size),(int)age,0xffa282a0);
     }
 
-    private static void fork(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,int seed,double width){
-        double amp=Math.min(.48,b.distanceTo(a)*.23);
-        Vec3d last=a;
-        for(int i=1;i<=8;i++){
-            Vec3d next=i==8?b:a.lerp(b,i/8.).add(amp*Math.sin(seed+4*i),
-                    amp*.6*Math.cos(seed+2*i),amp*.63*Math.sin(seed-2*i));
-            Vec3d normal=next.subtract(last).crossProduct(last.add(next)).normalize().multiply(width*(1-i*.055));
-            Vec3d core=normal.multiply(.64);
-            Dominion.quad(m,out,last.subtract(normal),next.subtract(normal),next.subtract(core),last.subtract(core),0xffa30c26);
-            Dominion.quad(m,out,last.subtract(core),next.subtract(core),next.add(core),last.add(core),0xff08040a);
-            Dominion.quad(m,out,last.add(core),next.add(core),next.add(normal),last.add(normal),0xff71091c);
-            last=next;
-        }
+    private static int blendLight(int world,int hand,float mix){
+        // Sky and block light occupy different channels. Never interpolate a packed integer.
+        int block=Math.round(MathHelper.lerp(mix,(float)(world&65535),(float)(hand&65535)));
+        int sky=Math.round(MathHelper.lerp(mix,(float)(world>>>16),(float)(hand>>>16)));
+        return block | sky<<16;
     }
-    // Broken conical pressure fronts. Their trailing vanes point against travel.
-    private static void wave(MatrixStack.Entry m,VertexConsumer out,Vec3d at,float age,int dir){
-        double t=age/7;
-        if(t>=1) return;
-        double radius=.12+(dir<0?3.3:2.3)*(1-(1-t)*(1-t));
-        for(int i=0;i<32;i++){
-            if((i*13)%17<4) continue;
-            double a=i*Math.PI/16,b=a+.204,k=.91+.09*Math.cos(i*7);
-            Vec3d u=new Vec3d(Math.cos(a),0,Math.sin(a)),v=new Vec3d(Math.cos(b),0,Math.sin(b));
-            double r=radius*k, inner=r*(.78+.22*t),dy=-dir*r*.47;
-            Vec3d front=at.add(0,dy,0),back=front.add(0,(dir*.42)*(1-t),0);
-            int ink=i%3==0?0xffb2a5ae:0xffeee5db;
-            Dominion.quad(m,out,front.add(u.multiply(r)),front.add(v.multiply(r)),back.add(v.multiply(inner)),back.add(u.multiply(inner)),ink);
-            if(i%4==0){
-                Vec3d tail=front.add(u.multiply(r*1.13)).add(0,(-dir*1.6)*(1-t),0);
-                Dominion.quad(m,out,front.add(u.multiply(r)),front.add(v.multiply(r)),tail,tail,ink);
-            }
-        }
+    private static double launchFade(int phase,float age){
+        return phase==RETURN?1-ease((age-9)/3):phase==RISE?ease(age/1.2f):1;
+    }
+    private static Vec3d axis(Camera camera,float x,float y){
+        var v=new org.joml.Vector3f(x,y,0).rotate(camera.getRotation());
+        return new Vec3d(v.x,v.y,v.z);
+    }
+    private static void pressure(MatrixStack.Entry mat,VertexConsumerProvider buffers,Camera camera,
+                                 Vec3d at,float age,int direction){
+        if(age<0 || age>=7) return;
+        double t=age/7, radius=.15+(direction<0?3.3:2.3)*t*(2-t);
+        Vec3d right=axis(camera,1,0).multiply(radius);
+        Vec3d length=axis(camera,0,direction).multiply(radius*1.2);
+        // A stepped wedge widens away from the leading point. Invert on descent.
+        frame(mat,buffers,PRESSURE,at.subtract(length.multiply(.86)),right,length,(int)(8*t),0xffffffff);
     }
 }
