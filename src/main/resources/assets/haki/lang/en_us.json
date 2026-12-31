@@ -21,5 +21,10 @@
   "key.haki.hud": "Toggle Haki HUD",
   "haki.locked": "Charge a Willpower Knot and right-click it to awaken Haki",
   "haki.known": "You have already awakened Haki",
-  "haki.no_power": "Damage mobs with Armament off to refill it"
+  "haki.no_power": "Damage mobs with Armament off to refill it",
+  "haki.tester.charge": "Test charge %s",
+  "haki.tester.controls": "Use to cycle charge • Sneak + use to reset",
+  "item.haki.tester1": "Knot Tester 1",
+  "item.haki.tester2": "Knot Tester 2",
+  "item.haki.tester3": "Knot Tester 3"
 }

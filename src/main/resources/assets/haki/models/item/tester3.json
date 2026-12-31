@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "haki:item/tester3_0"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "custom_model_data": 1
+      },
+      "model": "haki:item/tester3_1"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 2
+      },
+      "model": "haki:item/tester3_2"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 3
+      },
+      "model": "haki:item/tester3_3"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 4
+      },
+      "model": "haki:item/tester3_4"
+    }
+  ]
+}
