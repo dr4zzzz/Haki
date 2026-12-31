@@ -18,7 +18,7 @@ import net.minecraft.util.Identifier;
 public final class SwordImpact {
     private static final Identifier ID = Identifier.of("haki", "impact");
     private static final SoundEvent SOUND = SoundEvent.of(ID);
-    static final int CUT=0, FIST=1, BLOCK=2, CRIT=3;
+    static final int CUT=0, FIST=1, BLOCK=2, CRIT=3, GROUND=8;
     record Hit(int attacker,int victim,int kind,double x,double y,double z) implements CustomPayload {
         static final Id<Hit> ID=new Id<>(Identifier.of("haki","armament_hit_v2"));
         static final PacketCodec<RegistryByteBuf,Hit> CODEC=PacketCodec.tuple(
@@ -65,6 +65,8 @@ public final class SwordImpact {
             var dir=user.getEyePos().subtract(pos);
             pos=pos.add(dir.normalize().multiply(Math.min(victim.getWidth()*0.5,dir.length()*0.6)));
         }
+        // Roll once for all observers, independently of the attacker’s client-side impact frame.
+        if (kind==CRIT && world.random.nextInt(10)==0) kind|=GROUND;
         contacts.put(user,new Contact(world,new Hit(user.getId(),victim.getId(),kind,pos.x,pos.y,pos.z)));
     }
 
@@ -75,7 +77,7 @@ public final class SwordImpact {
         for (var viewer:PlayerLookup.around(world,user.getPos(),48)) {
             if (ServerPlayNetworking.canSend(viewer,Hit.ID)) ServerPlayNetworking.send(viewer,h);
         }
-        boolean crit=h.kind==CRIT;
+        boolean crit=(h.kind & ~GROUND)==CRIT;
         world.playSound(null,h.x,h.y,h.z,h.kind==BLOCK ? SoundEvents.BLOCK_ANVIL_HIT : SOUND,
                 SoundCategory.PLAYERS,crit?1.35f:h.kind==BLOCK?0.45f:0.82f,
                 crit?0.64f:h.kind==BLOCK?1.6f:0.94f+world.random.nextFloat()*0.1f);

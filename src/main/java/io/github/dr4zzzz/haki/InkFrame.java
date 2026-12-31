@@ -40,6 +40,24 @@ final class InkFrame {
             float edge=0.0;
             for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++)
                 edge=max(edge,abs(solid(p+r*ivec2(i,j))-center));
+            // Keep a clean silhouette. Pick out hard texture boundaries on
+            // the victim and break up the lit rim with diagonal ink strokes.
+            if(center>0.5 && edge<0.5) {
+                ivec2 hi=textureSize(scene,0)-1;
+                vec3 base=texelFetch(scene,p,0).rgb;
+                float features=0.0;
+                float rim=0.0;
+                for(int i=0;i<3;i++) {
+                    ivec2 dir=i==0 ? ivec2(1,0) : (i==1 ? ivec2(0,1) : ivec2(-1,1));
+                    ivec2 q=clamp(p+r*dir,ivec2(0),hi);
+                    vec3 diff=abs(base-texelFetch(scene,q,0).rgb);
+                    features=max(features, max(max(diff.r,diff.g),diff.b)*solid(q));
+                    rim=max(rim,1.0-solid(p+dir*6*r));
+                }
+                float stroke=mod(float(p.x+2*p.y),float(9*r));
+                float hatch=1.0-step(float(2*r),stroke);
+                edge=max(step(.23,features),hatch*max(rim,step(.105,features)));
+            }
             colour=vec4(vec3(edge),1.0);
         }
         """;
@@ -79,24 +97,24 @@ final class InkFrame {
     }
 
     static void render(float age) { drawPass(age,0); }
-    static void outline(int texture) { drawPass(0,texture); }
+    static boolean outline(int texture) { return drawPass(0,texture); }
 
-    private static void drawPass(float age,int maskTexture) {
-        if (failed) return;
+    private static boolean drawPass(float age,int maskTexture) {
+        if (failed) return false;
         if (program==0) {
             try { init(); }
             catch (RuntimeException ex) {
                 failed=true;
                 close();
                 LoggerFactory.getLogger("Haki").error("Disabling ROOM ink frames",ex);
-                return;
+                return false;
             }
         }
         try (var stack=MemoryStack.stackPush()) {
             var view=stack.mallocInt(4);
             glGetIntegerv(GL_VIEWPORT,view);
             int x=view.get(0), y=view.get(1), w=view.get(2), h=view.get(3);
-            if (w<=0 || h<=0 || glGetInteger(GL_SAMPLES)>1) return;
+            if (w<=0 || h<=0 || glGetInteger(GL_SAMPLES)>1) return false;
             int oldProgram=glGetInteger(GL_CURRENT_PROGRAM), oldVao=glGetInteger(GL_VERTEX_ARRAY_BINDING);
             int read=glGetInteger(GL_READ_FRAMEBUFFER_BINDING), draw=glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
             int active=glGetInteger(GL_ACTIVE_TEXTURE);
@@ -123,6 +141,7 @@ final class InkFrame {
                 glUniform1f(ageLoc,age);
                 glBindVertexArray(vao);
                 glDrawArrays(GL_TRIANGLES,0,3);
+                return true;
             } finally {
                 glBindVertexArray(oldVao);
                 glUseProgram(oldProgram);

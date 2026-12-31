@@ -16,10 +16,11 @@ public final class TargetFrame {
     private static SimpleFramebuffer mask;
     private static ClientWorld world;
     private static int entity, ticks;
-    private static boolean captured, show, disabled;
+    private static boolean captured, show, disabled, accent;
 
     static void start(ClientWorld level,int target) {
         if (disabled) return;
+        accent=true;
         entity=target;
         world=level;
         ticks=3;
@@ -65,7 +66,7 @@ public final class TargetFrame {
         matrices.push();
         int query=glGenQueries();
         try (var storage=new BufferAllocator(131072)) {
-            if (mask==null) mask=new SimpleFramebuffer(w,h,false,MinecraftClient.IS_SYSTEM_MAC);
+            if (mask==null) mask=new SimpleFramebuffer(w,h,true,MinecraftClient.IS_SYSTEM_MAC);
             if (mask.textureWidth!=w || mask.textureHeight!=h) mask.resize(w,h,MinecraftClient.IS_SYSTEM_MAC);
             mask.setClearColor(0,0,0,0);
             mask.clear(MinecraftClient.IS_SYSTEM_MAC);
@@ -104,7 +105,19 @@ public final class TargetFrame {
     public static void present() {
         if (!show || !Ritual.flash || mask==null) return;
         show=false;
-        InkFrame.outline(mask.getColorAttachment());
+        if (InkFrame.outline(mask.getColorAttachment()) && accent) {
+            accent=false;
+            accentSound("entity.lightning_bolt.impact",.85f,1.32f);
+            accentSound("entity.generic.explode",.83f,.62f);
+        }
+    }
+
+    private static void accentSound(String id,float volume,float pitch) {
+        MinecraftClient.getInstance().getSoundManager().play(
+                new net.minecraft.client.sound.PositionedSoundInstance(
+                        net.minecraft.util.Identifier.of("minecraft",id),net.minecraft.sound.SoundCategory.PLAYERS,
+                        volume,pitch,net.minecraft.client.sound.SoundInstance.createRandom(),false,0,
+                        net.minecraft.client.sound.SoundInstance.AttenuationType.NONE,0,0,0,true));
     }
 
     static void close() {

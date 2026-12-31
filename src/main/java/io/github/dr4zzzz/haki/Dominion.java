@@ -22,33 +22,35 @@ public final class Dominion {
     private static final Identifier WHITE = Identifier.of("haki","textures/entity/fleck.png");
     private static final List<Effect> events = new ArrayList<>();
     private static int clock, localBeat;
-    private record Contact(ClientWorld world,Vec3d pos,int kind,int born,int attacker,Vec3d blade,Vec3d side) {}
+    private record Contact(ClientWorld world,Vec3d pos,int kind,int born,int attacker,Vec3d blade,Vec3d side,Vec3d up,Vec3d forward,boolean ground) {}
     private static final List<Contact> contacts=new ArrayList<>();
     private static final int HARDEN=4, BREAK=5;
-    private static void contact(ClientWorld world,Vec3d pos,int kind,int attacker,int victim) {
+    private static void contact(ClientWorld world,Vec3d pos,int kind,int attacker) {
         if (contacts.size()>=64) contacts.remove(0);
-        Vec3d blade=null,side=null;
+        boolean ground=(kind & SwordImpact.GROUND)!=0;
+        kind &= ~SwordImpact.GROUND;
+        Vec3d blade=null,side=null,up=null,forward=null;
         // Snapshot the swing once. Turning or changing slots cannot drag a slash around.
         if ((kind==SwordImpact.CUT || kind==SwordImpact.CRIT)
                 && world.getEntityById(attacker) instanceof net.minecraft.entity.LivingEntity user
                 && user.getMainHandStack().isIn(net.minecraft.registry.tag.ItemTags.SWORDS)) {
-            var target=world.getEntityById(victim);
-            Vec3d delta=pos.subtract(user.getPos());
-            Vec3d forward=new Vec3d(delta.x,0,delta.z).normalize();
-            if (forward.lengthSquared()<.01) forward=Vec3d.fromPolar(0,user.getYaw());
-            int hand=user.getMainArm()==net.minecraft.util.Arm.RIGHT?1:-1;
-            side=new Vec3d(-forward.z*hand,0,forward.x*hand);
-            blade=kind==SwordImpact.CRIT ? pos.add(0,target==null?.9:target.getHeight()*.55,0)
-                    .subtract(forward.multiply(target==null?.3:target.getWidth()*.5)) : pos;
-            blade=blade.subtract(forward.multiply(.08));
+            forward=user.getRotationVec(1f);
+            Vec3d right=Vec3d.fromPolar(0,user.getYaw()+90);
+            side=right.multiply(user.getMainArm()==net.minecraft.util.Arm.RIGHT?1:-1);
+            up=right.crossProduct(forward).normalize();
+            double reach=Math.max(.78,Math.min(1.52,user.getEyePos().distanceTo(pos)*.68));
+            blade=user.getEyePos().add(forward.multiply(reach)).subtract(up.multiply(.18*reach));
+            side=side.multiply(reach/44);
+            up=up.multiply(reach/44);
+            forward=forward.multiply(reach);
         }
-        contacts.add(new Contact(world,pos,kind,clock,attacker,blade,side));
+        contacts.add(new Contact(world,pos,kind,clock,attacker,blade,side,up,forward,ground));
     }
 
     static void coatingEffect(net.minecraft.entity.Entity user,boolean harden) {
         if (!(user.getWorld() instanceof ClientWorld world) || user.isInvisible()) return;
         contact(world,user.getPos().add(0,user.getHeight()*(harden?0.62:0.66),0),
-                harden?HARDEN:BREAK,user.getId(),-1);
+                harden?HARDEN:BREAK,user.getId());
     }
     // Keep a real 3D source as the shot camera jumps between targets. Only the
     // caster and local rehearsal bypass distance falloff. Observers use world audio.
@@ -153,9 +155,9 @@ public final class Dominion {
             ctx.client().execute(() -> {
                 var world=ctx.client().world;
                 if (world==null) return;
-                contact(world,new Vec3d(hit.x(),hit.y(),hit.z()),hit.kind(),hit.attacker(),hit.victim());
+                contact(world,new Vec3d(hit.x(),hit.y(),hit.z()),hit.kind(),hit.attacker());
                 var player=ctx.client().player;
-                if (player!=null && hit.attacker()==player.getId() && hit.kind()==SwordImpact.CRIT
+                if (player!=null && hit.attacker()==player.getId() && (hit.kind() & ~SwordImpact.GROUND)==SwordImpact.CRIT
                         && Ritual.flash && !Ritual.conquering && java.util.concurrent.ThreadLocalRandom.current().nextInt(10)==0)
                     TargetFrame.start(world,hit.victim());
             }));
@@ -627,29 +629,42 @@ public final class Dominion {
         line(m,out,a.subtract(cap),b.add(cap),width);
     }
 
-    // Tapered crescent, drawn in the plane of the swing. The leading edge
-    // crosses the victim first and the tail catches up over the next few ticks.
-    private static void cut(MatrixStack.Entry m,VertexConsumer out,Vec3d center,Vec3d side,float age,boolean crit) {
-        double start=Math.max(0,(age-1.1)/3.9),end=Math.min(1,.33+age*.44);
-        double scale=crit?1.22:1;
-        Vec3d radial=side.multiply(-.52).add(0,.85,0);
-        Vec3d tangent=side.multiply(.85).add(0,.52,0);
-        Vec3d a=null,b=null,c=null,d=null;
-        for (int i=0;i<=24;i++) {
-            double f=i/24.,t=start+(end-start)*f,angle=(.5-t)*1.65;
-            Vec3d normal=radial.multiply(Math.cos(angle)).add(tangent.multiply(Math.sin(angle)));
-            Vec3d p=center.add(normal.subtract(radial).multiply(1.55*scale));
-            double width=scale*(crit?.15:.107)*Math.sin(Math.PI*f)*(1-age/6);
-            Vec3d inner=p.subtract(normal.multiply(width)),outer=p.add(normal.multiply(width));
-            Vec3d edge=p.add(normal.multiply(width*1.52)),rim=p.subtract(normal.multiply(width*1.27));
-            if (i>0) {
-                quad(m,out,a,b,outer,inner,0xff09040c);
-                quad(m,out,b,c,edge,outer,0xffff1830);
-                quad(m,out,d,a,inner,rim,0xff950018);
-                if (i>=8 && i<=19 && age<3)
-                    line(m,out,c.add(radial.multiply(.13)),edge.add(radial.multiply(.13)),width*.16);
-            }
-            a=inner; b=outer; c=edge; d=rim;
+    // One row per column, from the raised sword hand to the opposite hip.
+    // Bake opaque runs once so the red border and black spine never overlap.
+    private record Run(int x,int low,int high,int ink) {}
+    private static final List<Run> BOLT=makeBolt();
+    private static List<Run> makeBolt() {
+        int[] path={13,12,12,11,10,9,9,8,8,8,9,10,10,8,6,5,4,4,3,2,2,3,4,4,
+                    2,0,-1,-2,-3,-3,-3,-2,-1,-1,-3,-5,-6,-6,-7,-8,-9,-9,-10,-11,-12,-12,-13};
+        int[][] grid=new int[path.length+2][42];
+        for (int x=0;x<path.length;x++) {
+            int y=path[x]+20;
+            int r=x<5 || x>40?0:1;
+            for (int k=-r;k<=r;k++) grid[x+1][y+k]=2;
+            if (x>11 && x<=19) grid[x+1][30+(x-12)/2-(x>16?2:0)]=2;
+            if (x>=26 && x<=34) grid[x+1][18-(x-26)-(x>30?1:0)]=2;
+        }
+        for (int x=1;x<=path.length;x++) for (int y=1;y<41;y++) if (grid[x][y]==2)
+            for (int i=x-1;i<=x+1;i++) for (int j=y-1;j<=y+1;j++)
+                if (grid[i][j]==0) grid[i][j]=1;
+        List<Run> runs=new ArrayList<>();
+        for (int x=0;x<grid.length;x++) for (int y=0;y<42;) {
+            int start=y,ink=grid[x][y++];
+            while (y<42 && grid[x][y]==ink) y++;
+            if (ink!=0) runs.add(new Run(x,start-20,y-20,ink==2?0xff09030b:0xffed1028));
+        }
+        return runs;
+    }
+    private static void cut(MatrixStack.Entry m,VertexConsumer out,Vec3d center,Vec3d side,Vec3d up,Vec3d forward,float age) {
+        int first=(int)Math.max(0,(age-1.8)*15.4),last=(int)(14+age*21);
+        for (var run:BOLT) {
+            if (run.x<first || run.x>last) continue;
+            // Give each pixel column the depth of the swinging blade.
+            double x=24.5-run.x;
+            Vec3d col=center.add(side.multiply(x)).add(forward.multiply(.035*age-.00038*x*x));
+            Vec3d next=col.subtract(side).add(forward.multiply(.00038*(2*x-1)));
+            Vec3d low=up.multiply(run.low),high=up.multiply(run.high);
+            quad(m,out,col.add(low),col.add(high),next.add(high),next.add(low),run.ink);
         }
     }
 
@@ -688,7 +703,7 @@ public final class Dominion {
             float time=clock-c.born+dt, life=time/9;
             int seed=c.born+c.attacker;
             boolean crit=c.kind==SwordImpact.CRIT;
-            if ((crit || c.kind==HARDEN) && time<8) {
+            if ((c.ground || c.kind==HARDEN) && time<8) {
                 float size=crit?0.76f:0.44f;
                 stack.push();
                 stack.translate(pos.x,crit ? pos.y+.03 : pos.y-size*.62,pos.z);
@@ -700,9 +715,9 @@ public final class Dominion {
             var out=buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
             if (c.blade!=null && time<5) {
                 Vec3d center=c.blade.subtract(eye);
-                cut(stack.peek(),out,center,c.side,time,crit);
+                cut(stack.peek(),out,center,c.side,c.up,c.forward,time);
             }
-            if (crit && time<7) discharge(stack.peek(),out,pos.add(0,.045,0),seed,time);
+            if (c.ground && time<7) discharge(stack.peek(),out,pos.add(0,.045,0),seed,time);
             if (c.kind==SwordImpact.FIST && time<7) {
                 stack.push();
                 stack.translate(pos.x,pos.y,pos.z);
