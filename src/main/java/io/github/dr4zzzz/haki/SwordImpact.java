@@ -88,10 +88,8 @@ public final class SwordImpact {
             if (ServerPlayNetworking.canSend(viewer,Hit.ID)) ServerPlayNetworking.send(viewer,h);
         }
         boolean crit=kind==CRIT;
-        world.playSound(null,h.x,h.y,h.z,h.kind==BLOCK ? SoundEvents.BLOCK_ANVIL_HIT : SOUND,
-                SoundCategory.PLAYERS,crit?1.35f:h.kind==BLOCK?0.45f:0.82f,
-                crit?0.64f:h.kind==BLOCK?1.6f:0.94f+world.random.nextFloat()*0.1f);
-        if (crit) world.playSound(null,h.x,h.y,h.z,SoundEvents.ENTITY_WARDEN_HEARTBEAT,
-                SoundCategory.PLAYERS,1.2f,0.78f);
+        float level=(crit?1.35f:kind==BLOCK?.45f:.82f)*(.975f+world.random.nextFloat()*.05f);
+        float pitch=(crit?.64f:kind==BLOCK?1.6f:.99f)*(.981f+world.random.nextFloat()*.038f);
+        world.playSound(null,h.x,h.y,h.z,SOUND,SoundCategory.PLAYERS,level,pitch);
     }
 }

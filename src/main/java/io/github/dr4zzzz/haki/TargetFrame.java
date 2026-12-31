@@ -16,6 +16,7 @@ public final class TargetFrame {
     private static SimpleFramebuffer mask;
     private static ClientWorld world;
     private static int entity, ticks;
+    private static float focusX,focusY;
     private static boolean captured, show, disabled, accent;
 
     static void start(ClientWorld level,int target) {
@@ -75,6 +76,11 @@ public final class TargetFrame {
             float dt=ctx.tickCounter().getTickDelta(false);
             var pos=victim.getLerpedPos(dt).subtract(ctx.camera().getPos()).add(renderer.getPositionOffset(victim,dt));
             matrices.translate(pos.x,pos.y,pos.z);
+            // Freeze the projection with the mask, even if the camera moves.
+            var focus=new org.joml.Vector4f(0,victim.getHeight()*.53f,0,1)
+                    .mul(matrices.peek().getPositionMatrix()).mul(ctx.projectionMatrix());
+            focusX=focus.w>0 ? .5f+.5f*focus.x/focus.w : .5f;
+            focusY=focus.w>0 ? .5f+.5f*focus.y/focus.w : .5f;
             var buffers=VertexConsumerProvider.immediate(storage);
             // Test just this isolated draw once. Empty/off-screen silhouettes must never
             // replace the player's view with an empty black screen.
@@ -105,18 +111,18 @@ public final class TargetFrame {
     public static void present() {
         if (!show || !Ritual.flash || mask==null) return;
         show=false;
-        if (InkFrame.outline(mask.getColorAttachment()) && accent) {
+        if (InkFrame.outline(mask.getColorAttachment(),focusX,focusY) && accent) {
             accent=false;
             if (ImpactOptions.volume==0) return;
-            accentSound("entity.lightning_bolt.impact",.85f,1.32f);
-            accentSound("entity.generic.explode",.83f,.62f);
+            var rng=java.util.concurrent.ThreadLocalRandom.current();
+            accentSound("ink",.86f+rng.nextFloat()*.04f,.982f+rng.nextFloat()*.036f);
         }
     }
 
     private static void accentSound(String id,float volume,float pitch) {
         MinecraftClient.getInstance().getSoundManager().play(
                 new net.minecraft.client.sound.PositionedSoundInstance(
-                        net.minecraft.util.Identifier.of("minecraft",id),net.minecraft.sound.SoundCategory.PLAYERS,
+                        net.minecraft.util.Identifier.of("haki",id),net.minecraft.sound.SoundCategory.PLAYERS,
                         volume*ImpactOptions.volume/100f,pitch,net.minecraft.client.sound.SoundInstance.createRandom(),false,0,
                         net.minecraft.client.sound.SoundInstance.AttenuationType.NONE,0,0,0,true));
     }

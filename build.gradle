@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'io.github.dr4zzzz'
-version = '0.1.0-alpha.43-impact-test'
+version = '0.1.0-alpha.44-impact-test'
 
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.1'

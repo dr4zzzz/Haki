@@ -18,9 +18,48 @@ final class InkFrame {
         uniform sampler2D scene;
         uniform ivec2 origin;
         uniform float age;
+        uniform vec2 focus;
         out vec4 colour;
         float solid(ivec2 p) {
             return step(0.1,texelFetch(scene,clamp(p,ivec2(0),textureSize(scene,0)-1),0).a);
+        }
+        float valueAt(ivec2 q) {
+            vec4 c=texelFetch(scene,clamp(q,ivec2(0),textureSize(scene,0)-1),0);
+            return dot(c.rgb,vec3(.30,.55,.15));
+        }
+        // Require agreement along the line. Lone texels and alternating
+        // speckles cannot create a contour on their own.
+        float crease(ivec2 p,ivec2 across,ivec2 along) {
+            float a=valueAt(p-along)-valueAt(p+across-along);
+            float b=valueAt(p)-valueAt(p+across);
+            float c=valueAt(p+along)-valueAt(p+across+along);
+            return step(.16,abs(b))*step(.21,abs(a+2.0*b+c)*.25)*step(.012,a*c);
+        }
+        float accent(ivec2 p,int r) {
+            vec2 v=vec2(p)-focus*vec2(textureSize(scene,0));
+            float d=length(v);
+            if(d<8.0*float(r)) return 0.0;
+            float angle=atan(v.y,v.x);
+            float sector=floor((angle+3.14159)*2.54648);
+            float seed=fract(sector*.618034+.27);
+            if(seed<.28) return 0.0;
+            float ray=(sector+.19+.61*fract(seed*7.1))*.392699-3.14159;
+            float offset=(angle-ray)*d/float(r);
+            float span=14.0+seed*38.0;
+            if(abs(offset)>2.2) return 0.0;
+            vec2 dir=v/d;
+            // Measure back to the actual outline along this ray, leaving
+            // clear space between the mob and the tapered ink mark.
+            for(int i=1;i<=28;i++) {
+                float dist=float(2*i);
+                if(dist>d/float(r) || dist>span) break;
+                if(solid(p-ivec2(round(dir*dist*float(r))))>.5) {
+                    float t=(dist-5.0)/(span-5.0);
+                    float halfWidth=(.7+seed*1.35)*min(t*4.0,(1.0-t)*1.35);
+                    return step(abs(offset),halfWidth);
+                }
+            }
+            return 0.0;
         }
         void main() {
             ivec2 p=ivec2(gl_FragCoord.xy)-origin;
@@ -40,28 +79,18 @@ final class InkFrame {
             float edge=0.0;
             for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++)
                 edge=max(edge,abs(solid(p+r*ivec2(i,j))-center));
-            // Keep a clean silhouette. Pick out hard texture boundaries on
-            // the victim and break up the lit rim with diagonal ink strokes.
-            if(age<0.5 && center>0.5 && edge<0.5) {
-                ivec2 hi=textureSize(scene,0)-1;
-                vec3 base=texelFetch(scene,p,0).rgb;
-                float features=0.0;
-                float rim=0.0;
-                for(int i=0;i<3;i++) {
-                    ivec2 dir=i==0 ? ivec2(1,0) : (i==1 ? ivec2(0,1) : ivec2(-1,1));
-                    ivec2 q=clamp(p+r*dir,ivec2(0),hi);
-                    vec3 diff=abs(base-texelFetch(scene,q,0).rgb);
-                    features=max(features, max(max(diff.r,diff.g),diff.b)*solid(q));
-                    rim=max(rim,1.0-solid(p+dir*6*r));
+            if(age<.5 && edge<.5) {
+                if(center<.5) edge=accent(p,r);
+                else {
+                    ivec2 x=ivec2(r,0),y=ivec2(0,r);
+                    if(solid(p+x+y)*solid(p+x-y)*solid(p-x+y)*solid(p-x-y)>.5)
+                        edge=max(crease(p,x,y),crease(p,y,x));
                 }
-                float stroke=mod(float(p.x+2*p.y),float(9*r));
-                float hatch=1.0-step(float(2*r),stroke);
-                edge=max(step(.23,features),hatch*max(rim,step(.105,features)));
             }
             colour=vec4(vec3(edge),1.0);
         }
         """;
-    private static int program, vao, copy, width, height, ageLoc, originLoc;
+    private static int program, vao, copy, width, height, ageLoc, originLoc, focusLoc;
     private static boolean failed;
 
     private static int compile(int type,String source) {
@@ -90,16 +119,17 @@ final class InkFrame {
             glDeleteShader(v);
             if (f!=0) glDeleteShader(f);
         }
+        focusLoc=glGetUniformLocation(program,"focus");
         ageLoc=glGetUniformLocation(program,"age");
         originLoc=glGetUniformLocation(program,"origin");
         vao=glGenVertexArrays();
         copy=glGenTextures();
     }
 
-    static void render(float age) { drawPass(age,0); }
-    static boolean outline(int texture) { return drawPass(ImpactOptions.detail?0:1,texture); }
+    static void render(float age) { drawPass(age,0,0,0); }
+    static boolean outline(int texture,float x,float y) { return drawPass(ImpactOptions.detail?0:1,texture,x,y); }
 
-    private static boolean drawPass(float age,int maskTexture) {
+    private static boolean drawPass(float age,int maskTexture,float fx,float fy) {
         if (failed) return false;
         if (program==0) {
             try { init(); }
@@ -139,6 +169,7 @@ final class InkFrame {
                 glUseProgram(program);
                 glUniform2i(originLoc,x,y);
                 glUniform1f(ageLoc,age);
+                glUniform2f(focusLoc,fx,fy);
                 glBindVertexArray(vao);
                 glDrawArrays(GL_TRIANGLES,0,3);
                 return true;
