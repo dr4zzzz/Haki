@@ -169,13 +169,16 @@ final class HakiHud {
         RenderSystem.disableBlend();
 
         // The supplied icon already shows the coated edge. Restore only
-        // the two edge pixels per step when inactive, sampling its teal palette.
+        // the coated pixels when inactive, sampling its teal palette.
         if (!Coating.active(p)) {
+            // Teal outline, bevel and edge sampled directly from the PNG.
             for (int i=0;i<8;i++) {
                 int x=11+i,y=13-i;
-                d.fill(x,y,x+1,y+1,0xff1c3c2d);
-                d.fill(x+1,y,x+2,y+1,0xff386055);
+                d.fill(x,y,x+1,y+1,0xff156355);
+                d.fill(x+1,y,x+2,y+1,0xff1e8a77);
+                if (i>0) d.fill(x-1,y,x,y+1,0xff082520);
             }
+            d.fill(18,5,21,6,0xff082520);
         }
         boolean ready=(practice || (charge==Haki.MAX && recovery==0))
                 && !Ritual.locked(p) && p.isOnGround() && !p.hasVehicle()
