@@ -21,7 +21,12 @@ import net.minecraft.util.math.*;
 public final class SkyView {
     private static final Map<Integer,Track> tracks=new HashMap<>();
     private static final Map<Integer,Integer> outlines=new HashMap<>();
-    private static boolean held;
+    private static boolean held,waitRelease;
+    private static int confirm=-1;
+    private static int ready=-1;
+    public static void confirm(){
+        if(held && choice>=0) confirm=choice;
+    }
     private static int clock,started,choice=-1,kick=-100,selectedAt;
     private static net.minecraft.client.world.ClientWorld scene;
     private static float dim,oldDim,force;
@@ -91,15 +96,15 @@ public final class SkyView {
         if(p==null || p.isSpectator() || !p.getMainHandStack().isOf(Items.MACE)
                 || !ClientPlayNetworking.canSend(Input.ID)) return false;
         if(scene!=mc.world){reset();scene=mc.world;}
-        if(!busy() && !Ritual.playing(p) && !p.isUsingItem() && mc.options.useKey.isPressed()){
-            held=true;started=clock;
+        if(!waitRelease && !busy() && !Ritual.playing(p) && !p.isUsingItem() && mc.options.useKey.isPressed()){
+            held=true;ready=choice=-1;started=clock;
             ClientPlayNetworking.send(new Input(BEGIN,-1));
         }
         return true;
     }
     public static int color(Entity e){return e.getWorld().isClient()?outlines.getOrDefault(e.getId(),-1):-1;}
     private static void reset(){
-        tracks.clear();outlines.clear();held=false;oldDim=dim=force=0;choice=-1;
+        tracks.clear();outlines.clear();held=waitRelease=false;confirm=ready=-1;oldDim=dim=force=0;choice=-1;
     }
     static void init(){
         ClientPlayConnectionEvents.DISCONNECT.register((h,mc)->reset());
@@ -118,6 +123,7 @@ public final class SkyView {
     private static void receive(MinecraftClient mc,Frame f){
         if(mc.world==null || mc.player==null) return;
         if(scene!=mc.world){reset();scene=mc.world;}
+        if(f.owner()==mc.player.getId()) ready=f.phase()==AIM?f.target():-1;
         if(f.phase()==OFF){
             Track t=tracks.get(f.owner());
             if(t!=null && (t.flying() || t.f.phase()==CATCH)) t.pending.addLast(f);
@@ -203,12 +209,19 @@ public final class SkyView {
         var p=mc.player;
         Track t=local();
         boolean aiming=t!=null && t.f.phase()==AIM && held;
-        var target=aiming?pick(p):null;
-        int next=target==null?-1:target.getId();
+        boolean down=mc.options.useKey.isPressed();
+        if(!down) waitRelease=false;
+        int next=aiming && ready>=0 && mc.world.getEntityById(ready) instanceof LivingEntity e
+                && visible(p,e)?ready:-1;
+        boolean click=aiming && confirm>=0 && mc.world.getEntityById(confirm) instanceof LivingEntity chosen
+                && visible(p,chosen);
+        if(click) next=confirm;
+        confirm=-1;
         if(held){
             boolean cancel=mc.currentScreen!=null || !mc.isWindowFocused() || !p.getMainHandStack().isOf(Items.MACE)
                     || (t==null && clock-started>35);
-            if(cancel || !mc.options.useKey.isPressed()){
+            if(cancel || click || !down){
+                if(click && down) waitRelease=true;
                 if(ClientPlayNetworking.canSend(Input.ID))
                     ClientPlayNetworking.send(new Input(!cancel && next>=0?FIRE:CANCEL,next));
                 held=false;aiming=false;
@@ -217,20 +230,13 @@ public final class SkyView {
         oldDim=dim;
         dim=MathHelper.clamp(dim+(aiming?.095f:-.16f),0,1);
         outlines.clear();
-        if(aiming){
-            for(var e:mc.world.getEntitiesByClass(LivingEntity.class,p.getBoundingBox().expand(RANGE),
-                    e->valid(p,e) && p.squaredDistanceTo(e)<=RANGE*RANGE)){
-                if(e.getId()!=next && !p.canSee(e)) continue;
-                int rgb=0x746665;
-                if(e.getId()==next){
-                    if(next!=choice) selectedAt=clock;
-                    float focus=ease((clock-selectedAt+1)/4f);
-                    int red=(int)(116+focus*(69+18*Math.sin(clock*.52)));
-                    rgb=(red<<16)|((int)(102-95*focus)<<8)|(int)(101-71*focus);
-                }
-                outlines.put(e.getId(),rgb);
-            }
+        if(aiming && next>=0){
+            if(next!=choice) selectedAt=clock;
+            float focus=ease((clock-selectedAt+1)/4f);
+            int red=(int)(144+focus*(41+18*Math.sin(clock*.52)));
+            outlines.put(next,(red<<16)|((int)(30-23*focus)<<8)|(int)(48-19*focus));
         }
+        if(!aiming) next=-1;
         choice=next;
     }
     public static float shake(float dt){
@@ -409,7 +415,7 @@ public final class SkyView {
             }
             t.wakes.removeIf(w->t.time()-w.born>=7);
             for(var w:t.wakes) pressure(mat,ctx.consumers(),ctx.camera(),w.at.subtract(eye),t.time()-w.born,w.direction);
-            if(phase==HIT && age<10) impact(mat,ctx.consumers(),t.f.point().subtract(eye),age,true);
+            if(phase==HIT && age<10) groundStrike(mat,ctx.consumers(),t.f.point().subtract(eye),age,t.f.owner());
         }
     }
 
@@ -464,7 +470,44 @@ public final class SkyView {
                 Math.min(7,(int)(age*8/7)),age<4?0xffd3afba:0xff865464);
     }
 
-    // A single camera-facing plane per layer avoids crossed panels and cone geometry.
+    // World axes only. The footprint runs over the ground and the bolt follows
+    // a stepped path in depth, so walking around the strike reveals its sides.
+    private static void groundStrike(MatrixStack.Entry mat,VertexConsumerProvider buffers,Vec3d foot,float age,int seed){
+        int f=Math.min(7,(int)(age*.8f));
+        double theta=(seed&31)*Math.PI/64;
+        Vec3d x=new Vec3d(Math.cos(theta),0,Math.sin(theta)),z=new Vec3d(-x.z,0,x.x);
+        Vec3d y=new Vec3d(0,1,0);
+        for(int i=0;i<2;i++){
+            Vec3d axis=i==0?x:z,depth=i==0?z:x.multiply(-1);
+            // Two broken, orthogonal shock fronts. Offset their ground planes
+            // slightly to avoid depth fighting at the centre.
+            Vec3d base=foot.add(0,.016*i,0);
+            frame(mat,buffers,FAULT,base.subtract(depth.multiply(.68)),axis.multiply(i==0?4.1:-4.1),
+                    depth.multiply(2.73),f,0xffffffff);
+        }
+        if(age>=8) return;
+        int cell=(int)age;
+        var out=buffers.getBuffer(BURST);
+        float v=(cell+.002f)/8, bottom=(cell+.998f)/8;
+        for(int wing=0;wing<4;wing++){
+            Vec3d axis=switch(wing){case 0->x;case 1->z;case 2->x.multiply(-1);default->z.multiply(-1);};
+            Vec3d normal=new Vec3d(-axis.z,0,axis.x);
+            Vec3d a=foot.add(0,-.1,0);
+            double sign=wing<2?1:-1;
+            // Follow the original 64-pixel burst UVs in four-pixel sections.
+            // Endpoints never depend on the viewer or change between frames.
+            for(int j=1;j<=8;j++){
+                double depth=(j==8?0:Math.sin(j*1.8+wing)*.29)*j/8;
+                Vec3d b=foot.add(axis.multiply(2.65*j/8)).add(normal.multiply(depth)).add(0,-.1,0);
+                Vec3d h=y.multiply(2.65).add(axis.multiply(.34*j/8));
+                Vec3d prev=y.multiply(2.65).add(axis.multiply(.34*(j-1)/8));
+                Dominion.tile(mat,out,a.add(prev),b.add(h),b,a,
+                        (float)(.5+sign*(j-1)/16),v,(float)(.5+sign*j/16),bottom,0xffa282a0);
+                a=b;
+            }
+        }
+    }
+    // The smaller Armament contact retains its original flat presentation.
     static void impact(MatrixStack.Entry mat,VertexConsumerProvider buffers,Vec3d foot,float age,boolean heavy){
         if(age>=10 || age<0) return;
         int f=Math.min(7,(int)(age*.8f));

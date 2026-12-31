@@ -15,6 +15,7 @@ abstract class ActionMixin {
     }
     @Inject(method="doAttack",at=@At("HEAD"),cancellable=true)
     private void haki$noAttack(CallbackInfoReturnable<Boolean> ci) {
+        SkyView.confirm();
         if (SkyView.busy() || Ritual.locked(MinecraftClient.getInstance().player)) ci.setReturnValue(false);
     }
     @Inject(method="doItemUse",at=@At("HEAD"),cancellable=true)

@@ -83,19 +83,67 @@ final class Skyfall {
         return p.getWorld().raycast(new RaycastContext(from,to,RaycastContext.ShapeType.COLLIDER,
                 RaycastContext.FluidHandling.NONE,p)).getType()==HitResult.Type.MISS;
     }
-    // Same nearest visible box on both sides. A packet is never authority to hit an entity.
-    static LivingEntity pick(PlayerEntity p){
-        Vec3d eye=p.getEyePos(),ray=p.getRotationVec(1).multiply(RANGE),end=eye.add(ray);
-        double best=RANGE*RANGE;
-        LivingEntity result=null;
-        for(var e:p.getWorld().getEntitiesByClass(LivingEntity.class,new Box(eye,end).expand(1),e->valid(p,e))){
-            var box=e.getBoundingBox().expand(.075);
-            Vec3d hit=box.contains(eye)?eye:box.raycast(eye,end).orElse(null);
-            if(hit!=null && hit.squaredDistanceTo(eye)<best && clear(p,eye,hit)){
-                best=hit.squaredDistanceTo(eye);result=e;
-            }
+    static final int GRACE=10;
+    private static final double CONE=Math.tan(Math.toRadians(5));
+    static boolean visible(PlayerEntity p,LivingEntity e){
+        return e!=null && e.getWorld()==p.getWorld() && valid(p,e)
+                && p.squaredDistanceTo(e)<=RANGE*RANGE
+                && (p.canSee(e) || clear(p,p.getEyePos(),e.getBoundingBox().getCenter()));
+    }
+    // Share the launch curve with the preflight check, including the vertical first two ticks.
+    private static Vec3d rise(Vec3d start,Vec3d foot,int tick){
+        double u=tick/11.0, side=Math.max(0,(tick-2)/9.0);
+        Vec3d peak=foot.add(0,ALTITUDE,0);
+        Vec3d to=start.lerp(peak,side*side*(3-2*side));
+        return new Vec3d(to.x,start.y+(peak.y-start.y)*(1-Math.pow(1-u,2.4)),to.z);
+    }
+    private static boolean open(ServerPlayerEntity p,LivingEntity e){
+        if(!visible(p,e) || e instanceof ServerPlayerEntity && !p.getServer().isPvpEnabled()) return false;
+        var world=p.getWorld();
+        Vec3d start=grip(p).add(0,.53,0),foot=e.getPos(),point=start;
+        if(!clear(p,p.getEyePos(),start)) return false;
+        for(int k=1;k<=11;k++){
+            Vec3d next=rise(start,foot,k);
+            var cell=BlockPos.ofFloored(next);
+            if(!world.isChunkLoaded(cell) || !world.getWorldBorder().contains(cell) || !clear(p,point,next)) return false;
+            point=next;
         }
-        return result;
+        return clear(p,point,foot.add(0,.08,0));
+    }
+    private static final class Aim {
+        LivingEntity last;
+        int touched;
+        LivingEntity select(ServerPlayerEntity p,int tick){
+            Vec3d eye=p.getEyePos(),dir=p.getRotationVec(1),end=eye.add(dir.multiply(RANGE));
+            double depth=Double.MAX_VALUE,score=Double.MAX_VALUE;
+            LivingEntity direct=null,assist=null;
+            for(var e:p.getWorld().getEntitiesByClass(LivingEntity.class,new Box(eye,end).expand(4),
+                    e->valid(p,e) && p.squaredDistanceTo(e)<=RANGE*RANGE)){
+                var box=e.getBoundingBox().expand(.075);
+                Vec3d hit=box.contains(eye)?eye:box.raycast(eye,end).orElse(null);
+                if(hit!=null){
+                    double d=hit.squaredDistanceTo(eye);
+                    if(d<depth && clear(p,eye,hit) && open(p,e)){direct=e;depth=d;}
+                    continue;
+                }
+                if(direct!=null) continue;
+                // Angular distance to the nearest edge, so tall and small mobs both work.
+                double along=box.getCenter().subtract(eye).dotProduct(dir);
+                if(along<=0) continue;
+                Vec3d q=eye.add(dir.multiply(along));
+                double dx=q.x-MathHelper.clamp(q.x,box.minX,box.maxX);
+                double dy=q.y-MathHelper.clamp(q.y,box.minY,box.maxY);
+                double dz=q.z-MathHelper.clamp(q.z,box.minZ,box.maxZ);
+                double err=(dx*dx+dy*dy+dz*dz)/(along*along);
+                if(err>CONE*CONE) continue;
+                double rank=err+along*.000001;
+                if(rank<score && open(p,e)){score=rank;assist=e;}
+            }
+            if(direct!=null){last=direct;touched=tick;}
+            else if(last!=null && last!=assist && tick-touched<=GRACE && open(p,last)) return last;
+            else {last=assist;touched=tick;}
+            return last;
+        }
     }
     static Vec3d grip(PlayerEntity p){
         double hand=p.getMainArm()==Arm.RIGHT?1:-1;
@@ -125,6 +173,8 @@ final class Skyfall {
         final ServerWorld world;
         final ItemStack weapon;
         int phase=CHARGE,tick=0,lease=45,requested=-1;
+        final Aim aim=new Aim();
+        final Map<LivingEntity,Integer> seen=new IdentityHashMap<>();
         LivingEntity target;
         Vec3d at,start,anchor;
         Cast(ServerPlayerEntity p){
@@ -151,12 +201,18 @@ final class Skyfall {
             if(phase<=AIM){
                 at=grip(p);
                 if(--lease<=0) return false;
-                if(requested>=0){
-                    LivingEntity hit=pick(p);
-                    if(hit==null || hit.getId()!=requested || !allowed(hit)) return false;
-                    target=hit;enter(THROW);return true;
+                if(phase==CHARGE && tick>=WINDUP) enter(AIM);
+                if(phase==AIM){
+                    target=aim.select(p,tick);
+                    seen.entrySet().removeIf(entry->tick-entry.getValue()>GRACE);
+                    // Retaining an outline must not renew its grace period.
+                    if(target!=null) seen.put(target,aim.touched);
+                    if(requested>=0){
+                        if(!(world.getEntityById(requested) instanceof LivingEntity hit)
+                                || !seen.containsKey(hit) || !allowed(hit) || !open(p,hit)) return false;
+                        target=hit;enter(THROW);
+                    }
                 }
-                if(phase==CHARGE && tick>=WINDUP){enter(AIM);}
                 return true;
             }
             if(phase>=THROW && phase<=FALL && (!allowed(target)
@@ -175,12 +231,7 @@ final class Skyfall {
                     }
                 }
                 case RISE -> {
-                    double u=tick/11.0, side=Math.max(0,(tick-2)/9.0);
-                    double horizontal=side*side*(3-2*side);
-                    Vec3d peak=target.getPos().add(0,ALTITUDE,0);
-                    Vec3d to=start.lerp(peak,horizontal);
-                    to=new Vec3d(to.x,start.y+(peak.y-start.y)*(1-Math.pow(1-u,2.4)),to.z);
-                    if(move(to) && tick==11) enter(HANG);
+                    if(move(rise(start,target.getPos(),tick)) && tick==11) enter(HANG);
                 }
                 case HANG -> {
                     if(move(target.getPos().add(0,ALTITUDE+.16*Math.sin(tick*Math.PI/10),0)) && tick==20){
