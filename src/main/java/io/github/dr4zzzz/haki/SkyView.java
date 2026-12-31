@@ -213,7 +213,13 @@ public final class SkyView {
                 }
                 case MISS -> sound(mc,f,Skyfall.breach,.62f,1.35f);
                 case HIT -> sound(mc,f,Skyfall.crush,1.9f,.89f);
-                case CATCH -> sound(mc,f,Skyfall.breach,.48f,.73f);
+                case RETURN -> {
+                    // The return lasts 12 ticks at every range. Anchor the incoming
+                    // cue to the catcher so the owner can hear distant recalls.
+                    if(source!=null) mc.world.playSound(source.getX(),source.getY(),source.getZ(),
+                            Skyfall.recall,net.minecraft.sound.SoundCategory.PLAYERS,.84f,1f,false);
+                }
+                case CATCH -> sound(mc,f,Skyfall.catchGrip,.84f,1f);
             }
         }
         if(f.phase()==FALL && (f.tick()==0 || f.tick()==5))

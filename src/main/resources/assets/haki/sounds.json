@@ -1,4 +1,6 @@
 {
+  "recall": {"sounds":["haki:recall"]},
+  "catch_grip": {"sounds":["haki:catch_grip"]},
   "cast": {"sounds":["haki:cast"]},
   "rebound": {"sounds":["haki:rebound"]},
   "breach": {"sounds":["haki:breach"]},
