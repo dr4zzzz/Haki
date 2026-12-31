@@ -24,6 +24,9 @@ final class HakiHud {
     // Cue flight from the visible burst, independent of lingering particle lifetimes.
     private static final int BURST=24, DEPART=BURST+6, DOCK=DEPART+10;
     private static final Identifier STATUS = Identifier.of("haki","textures/gui/status.png");
+    private static final Identifier FLOW = Identifier.of("haki","textures/gui/knot_flow.png");
+    private static final int SCALE=2;
+    private static int flowTick=-1;
     private static float fill, armFill;
     private static boolean shown=true,practice;
     private static KeyBinding toggle;
@@ -34,7 +37,7 @@ final class HakiHud {
         toggle=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.haki.hud",
                 InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_V,"category.haki"));
         ClientPlayConnectionEvents.DISCONNECT.register((handler,mc) -> {
-            charge=age=-1; armFill=fill=armTicks=recovery=0; practice=false; shown=true;
+            charge=age=flowTick=-1; armFill=fill=armTicks=recovery=0; practice=false; shown=true;
         });
         ClientPlayNetworking.registerGlobalReceiver(Willpower.State.ID,(state,ctx) ->
             ctx.client().execute(() -> {
@@ -61,6 +64,7 @@ final class HakiHud {
             }
             if (recovery>0) recovery--;
             if (!practice && Coating.active(p) && armTicks>0) armTicks--;
+            flowTick=full() ? (flowTick+1)%42 : -1;
             if (age>=0) {
                 age++;
                 awaken(mc);
@@ -116,6 +120,10 @@ final class HakiHud {
         }
     }
 
+    private static boolean full() {
+        return practice || armTicks>=Willpower.CAP || charge>=Haki.MAX;
+    }
+
     private static void render(DrawContext d,float dt) {
         var mc=MinecraftClient.getInstance();
         var p=mc.player;
@@ -125,8 +133,8 @@ final class HakiHud {
             float t=age+dt, travel=Ritual.ease((t-DEPART)/(DOCK-DEPART));
             float scale=(1.4f+1.1f*Ritual.ease(t/8))*(1-0.72f*travel);
             m.push();
-            m.translate(MathHelper.lerp(travel,d.getScaledWindowWidth()*0.5f,55f),
-                    MathHelper.lerp(travel,d.getScaledWindowHeight()*0.52f,21f)-18*Math.sin(travel*Math.PI),0);
+            m.translate(MathHelper.lerp(travel,d.getScaledWindowWidth()*0.5f,8f+47*SCALE),
+                    MathHelper.lerp(travel,d.getScaledWindowHeight()*0.52f,8f+13*SCALE)-18*Math.sin(travel*Math.PI),0);
             m.multiply(RotationAxis.POSITIVE_Z.rotation((float)(0.25*Math.sin(t*0.31))));
             m.scale(scale,scale,1);
             d.drawItem(knot,-8,-8);
@@ -135,20 +143,27 @@ final class HakiHud {
         }
         m.push();
         m.translate(8,8,0);
+        m.scale(SCALE,SCALE,1);
+        float[] tint=RenderSystem.getShaderColor().clone();
+        RenderSystem.setShaderColor(1,1,1,1);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         d.drawTexture(STATUS,0,0,0f,0f,94,26,94,26);
+        // Only the animated pixels of Tester 4, aligned with the centre rope.
+        if (full()) d.drawTexture(FLOW,39,4,0f,16f*Math.max(0,flowTick),16,16,16,672);
         RenderSystem.disableBlend();
 
         // Hide only the uncharged interior, leaving the original gold rims intact.
-        meter(d,28,armFill,Willpower.CAP);
-        meter(d,62,fill,Haki.MAX);
-        boolean active=Coating.active(p);
-        for (int i=0;i<8;i++) {
-            int x=11+i,y=13-i;
-            d.fill(x,y,x+1,y+1,active ? 0xff6b0713 : 0xff0a433c);
-            d.fill(x+1,y,x+2,y+1,active ? 0xff100811 : 0xff149788);
-            d.fill(x+1,y+1,x+2,y+2,i>5 ? 0xffa5fff1 : 0xff3ae2c1);
+        meter(d,28,practice || armTicks>=Willpower.CAP ? Willpower.CAP : armFill,Willpower.CAP);
+        meter(d,62,practice || charge>=Haki.MAX ? Haki.MAX : fill,Haki.MAX);
+        // The supplied icon already shows the coated edge. Restore only
+        // the two edge pixels per step when inactive, sampling its teal palette.
+        if (!Coating.active(p)) {
+            for (int i=0;i<8;i++) {
+                int x=11+i,y=13-i;
+                d.fill(x,y,x+1,y+1,0xff1c3c2d);
+                d.fill(x+1,y,x+2,y+1,0xff386055);
+            }
         }
         boolean ready=(practice || (charge==Haki.MAX && recovery==0))
                 && !Ritual.locked(p) && p.isOnGround() && !p.hasVehicle()
@@ -163,6 +178,7 @@ final class HakiHud {
                 d.fill(x,14,x+1,15,glint);
             }
         }
+        RenderSystem.setShaderColor(tint[0],tint[1],tint[2],tint[3]);
         m.pop();
     }
 
