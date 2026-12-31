@@ -35,13 +35,16 @@ public final class Dominion {
         contact(world,user.getPos().add(0,user.getHeight()*(harden?0.62:0.66),0),
                 harden?HARDEN:BREAK,user.getId());
     }
-    // Preserve bearing, but cap attenuation for the caster and the local preview.
-    private static void hearStrike(ClientWorld world,Vec3d hit,int beat) {
-        Vec3d ear=MinecraftClient.getInstance().gameRenderer.getCamera().getPos();
-        Vec3d offset=hit.subtract(ear);
-        Vec3d sound=offset.lengthSquared()>9 ? ear.add(offset.normalize().multiply(3)) : hit;
-        world.playSound(sound.x,sound.y,sound.z,Conqueror.STRIKE,SoundCategory.PLAYERS,
-                beat==0?1.2f:1f,Conqueror.pitch(beat),false);
+    // Keep a real 3D source as the shot camera jumps between targets. Only the
+    // caster and local rehearsal bypass distance falloff. Observers use world audio.
+    private static void hearStrike(Vec3d hit,int beat) {
+        MinecraftClient.getInstance().getSoundManager().play(
+                new net.minecraft.client.sound.PositionedSoundInstance(
+                        Identifier.of("haki","strike"), SoundCategory.PLAYERS,
+                        beat==0?1f:.87f, Conqueror.pitch(beat),
+                        net.minecraft.client.sound.SoundInstance.createRandom(),false,0,
+                        net.minecraft.client.sound.SoundInstance.AttenuationType.NONE,
+                        hit.x,hit.y,hit.z,false));
     }
     private static boolean burstEnabled=true;
     private static final Identifier BURST=texture("burst"), FORK=texture("fork");
@@ -124,7 +127,7 @@ public final class Dominion {
                     continue;
                 }
                 events.add(new Effect(demo.world,~DEMO,mark,clock,37+i*19,clock+12));
-                hearStrike(demo.world,mark,i);
+                hearStrike(mark,i);
             }
             due+=Conqueror.interval(i);
         }
@@ -164,7 +167,7 @@ public final class Dominion {
                 }
                 if (cue.id() < 0) {
                     if (~cue.id()==mc.player.getId())
-                        hearStrike(mc.world,new Vec3d(cue.x(),cue.y(),cue.z()),localBeat++);
+                        hearStrike(new Vec3d(cue.x(),cue.y(),cue.z()),localBeat++);
                     if (cue.target()>=0 && ~cue.id()==mc.player.getId() && Ritual.conquering
                             && Ritual.playing(mc.player) && Ritual.locked(mc.player)) {
                         StrikeShot.contact(mc.world.getEntityById(cue.target()),

@@ -109,11 +109,6 @@ public final class Knight {
             if (!conquer && !silhouette && progress >= 0) {
                 Coating.paint(arm,left,slim,true,m,buffers,light,(int)t,
                         Math.min(15,(int)(progress*15)),HakiHud.low(player));
-                m.push();
-                arm.rotate(m);
-                m.translate(sign*(slim ? 0.5f : 1f)/16,0,0);
-                current(m,buffers,progress,10,12,slim?2.05f:2.55f,2.55f,sign*7);
-                m.pop();
             }
             if (sword) {
                 float gripY = ay+8.7f*MathHelper.cos(pitch);
