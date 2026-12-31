@@ -28,6 +28,7 @@ public final class HakiClient implements ClientModInitializer {
         Coating.init();
         Ritual.init();
         Dominion.init();
+        SkyView.init();
         HakiHud.init();
         ClientPlayNetworking.registerGlobalReceiver(Haki.Pulse.ID, (pulse, context) ->
             context.client().execute(() -> {

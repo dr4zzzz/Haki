@@ -20,6 +20,11 @@ abstract class CameraMixin {
 
     @Inject(method="update", at=@At("TAIL"))
     private void haki$pan(BlockView level, Entity focus, boolean third, boolean front, float delta, CallbackInfo ci) {
+        float shake=io.github.dr4zzzz.haki.SkyView.shake(delta);
+        if(shake!=0){
+            Camera cam=(Camera)(Object)this;
+            setRotation(cam.getYaw()+shake*.33f,cam.getPitch()+shake);
+        }
         if (!Ritual.playing(focus)) return;
         Camera camera = (Camera)(Object)this;
         float t = Ritual.time(delta);

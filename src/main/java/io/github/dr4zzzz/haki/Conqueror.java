@@ -141,12 +141,15 @@ public final class Conqueror {
     }
 
     // The server owns hold duration, targeting and cost. No target is frozen while charging.
+    static boolean busy(ServerPlayerEntity p){
+        return locked(p) || holds.containsKey(p) || pending.containsKey(p.getUuid());
+    }
     private static void input(ServerPlayerEntity p,boolean scene,int action) {
         int tick=p.getServer().getTicks();
         Hold h=holds.get(p);
         boolean training=KnotItem.training(p);
         if (action==START) {
-            if (h!=null || locked(p) || pending.containsKey(p.getUuid()) || !p.isAlive() || p.isSpectator()) return;
+            if (Skyfall.busy(p) || h!=null || locked(p) || pending.containsKey(p.getUuid()) || !p.isAlive() || p.isSpectator()) return;
             var world=(ServerWorld)p.getWorld();
             Vec3d c=p.getPos();
             h=new Hold(world,c,tick,scene,tick+100);

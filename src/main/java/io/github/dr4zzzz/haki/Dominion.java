@@ -366,7 +366,7 @@ public final class Dominion {
                 .overlay(OverlayTexture.DEFAULT_UV).light(LightmapTextureManager.MAX_LIGHT_COORDINATE)
                 .normal(m,0,1,0);
     }
-    private static void quad(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,Vec3d c,Vec3d d,int color) {
+    static void quad(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,Vec3d c,Vec3d d,int color) {
         point(m,out,a,color); point(m,out,b,color); point(m,out,c,color); point(m,out,d,color);
     }
 
@@ -589,7 +589,7 @@ public final class Dominion {
         }
     }
 
-    private static void shard(MatrixStack.Entry m,VertexConsumer out,Vec3d p,double a,double s,int color) {
+    static void shard(MatrixStack.Entry m,VertexConsumer out,Vec3d p,double a,double s,int color) {
         Vec3d u=new Vec3d(s*Math.cos(a),0,s*Math.sin(a));
         Vec3d v=new Vec3d(s*.37,s*1.6,s*.24);
         quad(m,out,p.subtract(u),p.add(v),p.add(u),p.subtract(v.multiply(.5)),color);
@@ -672,7 +672,7 @@ public final class Dominion {
     }
 
     // Feet remain fixed through knockback. Each fork holds its shape for two ticks.
-    private static void discharge(MatrixStack.Entry m,VertexConsumer out,Vec3d feet,int seed,float age) {
+    static void discharge(MatrixStack.Entry m,VertexConsumer out,Vec3d feet,int seed,float age) {
         double fade=1-age/7,reach=Math.min(1,.5+age*.5);
         var rng=new java.util.Random(seed*8191L+(int)(age*.5));
         for (int i=0;i<6;i++) {

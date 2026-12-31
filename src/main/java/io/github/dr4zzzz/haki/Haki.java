@@ -68,6 +68,7 @@ public final class Haki implements ModInitializer {
         }
         Armament.init();
         Conqueror.init();
+        Skyfall.init();
         Willpower.init();
         PayloadTypeRegistry.playS2C().register(Pulse.ID, Pulse.CODEC);
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim,source,amount) -> {

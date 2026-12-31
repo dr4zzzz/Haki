@@ -111,8 +111,8 @@ public final class Ritual {
                     heldBy=null;
                 } else if ((p.age-requested)%20==0) send(Conqueror.KEEP);
             }
-            if (locked(p)) {
-                steady(p);
+            if (locked(p) || SkyView.busy()) {
+                if (locked(p)) steady(p);
                 // Drain queued actions instead of replaying them at the end.
                 while (toggle.wasPressed()) {}
                 while (impact.wasPressed()) {}

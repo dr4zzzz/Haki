@@ -11,6 +11,11 @@ import net.minecraft.util.math.Vec3d;
 
 @Mixin(Entity.class)
 abstract class LockMixin {
+    @Inject(method="getTeamColorValue",at=@At("HEAD"),cancellable=true)
+    private void haki$color(CallbackInfoReturnable<Integer> ci){
+        int rgb=io.github.dr4zzzz.haki.SkyView.color((Entity)(Object)this);
+        if(rgb>=0) ci.setReturnValue(rgb);
+    }
     @Inject(method="changeLookDirection",at=@At("HEAD"),cancellable=true)
     private void haki$holdView(double dx,double dy,CallbackInfo ci) {
         if (Ritual.locked((Entity)(Object)this)) ci.cancel();

@@ -1,0 +1,325 @@
+package io.github.dr4zzzz.haki;
+
+import static io.github.dr4zzzz.haki.Skyfall.*;
+import java.util.*;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.*;
+import net.fabricmc.fabric.api.client.rendering.v1.*;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.render.*;
+import net.minecraft.client.render.entity.PlayerEntityRenderer;
+import net.minecraft.client.render.entity.model.BipedEntityModel;
+import net.minecraft.client.render.model.json.ModelTransformationMode;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.*;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.*;
+import net.minecraft.util.*;
+import net.minecraft.util.math.*;
+
+public final class SkyView {
+    private static final Map<Integer,Track> tracks=new HashMap<>();
+    private static final Map<Integer,Integer> outlines=new HashMap<>();
+    private static boolean held;
+    private static int clock,started,choice=-1,kick=-100;
+    private static float dim,force;
+    private static final RenderLayer INK=RenderLayer.getEntityCutoutNoCull(Identifier.of("haki","textures/entity/fleck.png"));
+    private static final class Track {
+        Frame f;
+        Vec3d previous;
+        ItemStack mace;
+        int last;
+        final List<Wake> wakes=new ArrayList<>();
+        Track(Frame frame,ItemStack stack){
+            previous=frame.point(); mace=stack.isOf(Items.MACE)?stack.copy():new ItemStack(Items.MACE);
+        }
+        float age(float dt){return f.tick()+dt;}
+        boolean flying(){return f.phase()>=RISE && f.phase()!=CATCH;}
+    }
+    private record Wake(Vec3d at,int born,int direction){}
+    private static Track local(){
+        var p=MinecraftClient.getInstance().player;
+        return p==null?null:tracks.get(p.getId());
+    }
+    public static boolean busy(){return held || local()!=null;}
+    public static boolean use(){
+        var mc=MinecraftClient.getInstance();
+        var p=mc.player;
+        if(p==null || p.isSpectator() || !p.getMainHandStack().isOf(Items.MACE)
+                || !ClientPlayNetworking.canSend(Input.ID)) return false;
+        if(!busy() && !Ritual.playing(p) && !p.isUsingItem() && mc.options.useKey.isPressed()){
+            held=true;started=clock;
+            ClientPlayNetworking.send(new Input(BEGIN,-1));
+        }
+        return true;
+    }
+    public static int color(Entity e){return outlines.getOrDefault(e.getId(),-1);}
+    private static void reset(){
+        tracks.clear();outlines.clear();held=false;dim=force=0;choice=-1;
+    }
+    static void init(){
+        ClientPlayConnectionEvents.DISCONNECT.register((h,mc)->reset());
+        ClientPlayNetworking.registerGlobalReceiver(Frame.ID,(f,ctx)->ctx.client().execute(()->receive(ctx.client(),f)));
+        ClientTickEvents.END_CLIENT_TICK.register(SkyView::tick);
+        WorldRenderEvents.AFTER_ENTITIES.register(SkyView::draw);
+        WorldRenderEvents.END.register(ctx->{
+            if(dim>.001f) InkFrame.shade(dim);
+            Track t=local();
+            if(t==null || !Ritual.flash) return;
+            int phase=t.f.phase(),age=t.f.tick();
+            if((phase==RISE && age<5) || (phase==HIT && age<5))
+                InkFrame.render(-1-(age+ctx.tickCounter().getTickDelta(false))/5f);
+        });
+    }
+    private static void receive(MinecraftClient mc,Frame f){
+        if(mc.world==null || mc.player==null) return;
+        if(f.phase()==OFF){
+            tracks.remove(f.owner());
+            if(f.owner()==mc.player.getId()) held=false;
+            return;
+        }
+        var source=mc.world.getEntityById(f.owner());
+        if(!(source instanceof PlayerEntity user)) return;
+        Track t=tracks.computeIfAbsent(f.owner(),id->new Track(f,user.getMainHandStack()));
+        if(t.f!=null) t.previous=t.f.point();
+        t.f=f;t.last=clock;
+        if(f.phase()==RISE && f.tick()==0 || f.phase()==FALL && (f.tick()==3 || f.tick()==5 || f.tick()==7))
+            t.wakes.add(new Wake(f.point(),clock,f.phase()==RISE?1:-1));
+        if(f.phase()==HIT && f.tick()==0){
+            float power=(float)Math.max(0,1-mc.player.getPos().distanceTo(f.point())/38);
+            if(power>0){kick=clock;force=power;}
+            if(mc.player==source && Ritual.flash && mc.world.getEntityById(f.target()) instanceof LivingEntity mob
+                    && mc.player.canSee(mob)) TargetFrame.start(mc.world,f.target());
+        }
+    }
+    private static void tick(MinecraftClient mc){
+        if(mc.world==null || mc.player==null || !mc.player.isAlive()){reset();return;}
+        if(mc.isPaused()) return;
+        clock++;
+        tracks.values().removeIf(t->clock-t.last>30);
+        var p=mc.player;
+        Track t=local();
+        boolean aiming=t!=null && t.f.phase()==AIM && held;
+        var target=aiming?pick(p):null;
+        int next=target==null?-1:target.getId();
+        if(held){
+            boolean cancel=mc.currentScreen!=null || !mc.isWindowFocused() || !p.getMainHandStack().isOf(Items.MACE)
+                    || (t==null && clock-started>35);
+            if(cancel || !mc.options.useKey.isPressed()){
+                if(ClientPlayNetworking.canSend(Input.ID))
+                    ClientPlayNetworking.send(new Input(!cancel && next>=0?FIRE:CANCEL,next));
+                held=false;aiming=false;
+            } else if((clock-started)%12==0) ClientPlayNetworking.send(new Input(KEEP,-1));
+        }
+        dim=MathHelper.clamp(dim+(aiming?.095f:-.16f),0,1);
+        outlines.clear();
+        if(aiming){
+            for(var e:mc.world.getEntitiesByClass(LivingEntity.class,p.getBoundingBox().expand(RANGE),
+                    e->valid(p,e) && p.squaredDistanceTo(e)<=RANGE*RANGE)){
+                if(e.getId()!=next && !p.canSee(e)) continue;
+                int rgb=0x746665;
+                if(e.getId()==next){
+                    int pulse=(int)(18*Math.sin(clock*.52));
+                    rgb=next==choice?((185+pulse)<<16)|0x071e:0x994149;
+                }
+                outlines.put(e.getId(),rgb);
+            }
+        }
+        choice=next;
+    }
+    public static float shake(float dt){
+        float age=clock-kick+dt;
+        return age>=0 && age<7?force*(1-age/7)*(float)Math.sin(age*2.65)*1.6f:0;
+    }
+    private static float ease(float x){x=MathHelper.clamp(x,0,1);return x*x*(3-2*x);}
+    // Shared arm beats, in degrees above rest. The wrist trails the shoulder.
+    private static float lift(Track t,float a){
+        return switch(t.f.phase()){
+            case CHARGE -> 84*ease(a/22)-8*(float)Math.sin(Math.PI*ease(a/9));
+            case AIM -> 84+4*(1-ease(a/5));
+            case THROW -> 84-29*ease(a/3)+113*ease((a-3)/3);
+            case RISE -> 168-137*ease((a-1)/10);
+            case HANG,FALL,HIT,MISS -> 31;
+            case RETURN -> 31+62*ease((a-3)/9);
+            case CATCH -> 93-39*ease(a/3)+23*ease((a-3)/4)-77*ease((a-7)/5);
+            default -> 0;
+        };
+    }
+    public static void pose(LivingEntity user,BipedEntityModel<?> model,float anim){
+        Track t=tracks.get(user.getId());
+        if(t==null || !(user instanceof PlayerEntity) || !user.getMainHandStack().isOf(Items.MACE)) return;
+        boolean right=user.getMainArm()==Arm.RIGHT;
+        var arm=right?model.rightArm:model.leftArm;
+        float a=t.age(MathHelper.clamp(anim-user.age,0,1));
+        float weight=t.f.phase()==CHARGE?ease(a/6):t.f.phase()==CATCH?1-ease((a-7)/5):1;
+        arm.pitch=MathHelper.lerp(weight,arm.pitch,-lift(t,a)*.0174533f);
+        arm.yaw=(right?-.13f:.13f)*weight;
+        arm.roll=(right?.09f:-.09f)*weight;
+    }
+    public static boolean absent(LivingEntity entity,Arm arm,ItemStack stack){
+        Track t=tracks.get(entity.getId());
+        return t!=null && t.flying() && stack.isOf(Items.MACE) && arm==entity.getMainArm();
+    }
+    public static boolean hand(AbstractClientPlayerEntity p,Hand hand,ItemStack item,float dt,
+                               MatrixStack m,VertexConsumerProvider buffers,int light){
+        Track t=tracks.get(p.getId());
+        if(t==null || hand!=Hand.MAIN_HAND || !item.isOf(Items.MACE)) return false;
+        int phase=t.f.phase();
+        float a=t.age(dt),angle=lift(t,a);
+        float weight=phase==CHARGE?ease(a/17):phase==CATCH?1-ease((a-6)/6):1;
+        boolean left=p.getMainArm()==Arm.LEFT;
+        float h=left?-1:1;
+        float bend=(float)Math.toRadians(angle);
+        float pull=phase==THROW?ease(a/3)*(1-ease((a-3)/3)):0;
+        float recoil=phase==CATCH?ease(a/3)*(1-ease((a-3)/5)):0;
+        float x=h*(.56f-weight*.31f+.13f*pull);
+        float y=-.52f+weight*(.36f-.43f*(float)Math.cos(bend))-.08f*recoil;
+        float z=-.72f+weight*(.25f-.48f*(float)Math.sin(bend))+.16f*pull+.14f*recoil;
+        var mc=MinecraftClient.getInstance();
+        m.push();
+        m.translate(x,y,z);
+        // Render the actual skin and sleeve with their wrist at the grip.
+        if(weight>.02f && !p.isInvisible() && mc.getEntityRenderDispatcher().getRenderer(p) instanceof PlayerEntityRenderer renderer){
+            m.push();
+            m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(h*22));
+            m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-42-angle*.24f));
+            m.scale(weight,1,weight);
+            m.translate(h*.3125,-.60,0);
+            if(left) renderer.renderLeftArm(m,buffers,light,p); else renderer.renderRightArm(m,buffers,light,p);
+            m.pop();
+        }
+        if(!t.flying()){
+            m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(h*(-26*weight)));
+            m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-weight*(angle-80)*.56f));
+            m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(h*weight*(25-25*pull+9*recoil)));
+            m.scale(1-.26f*weight,1-.26f*weight,1-.26f*weight);
+            mc.getItemRenderer().renderItem(p,item,left?ModelTransformationMode.FIRST_PERSON_LEFT_HAND:
+                    ModelTransformationMode.FIRST_PERSON_RIGHT_HAND,left,m,buffers,p.getWorld(),light,OverlayTexture.DEFAULT_UV,p.getId());
+            if(phase==AIM || phase==THROW || phase==CHARGE && a>14){
+                var ink=buffers.getBuffer(INK);
+                Vec3d head=new Vec3d(.11*h,.34,-.03);
+                charge(m.peek(),ink,head,new Vec3d(-.06*h,-.04,0),t,a,.65);
+            }
+        }
+        m.pop();
+        return true;
+    }
+
+    private static void draw(WorldRenderContext ctx){
+        if(tracks.isEmpty() || ctx.matrixStack()==null || ctx.consumers()==null) return;
+        var mc=MinecraftClient.getInstance();
+        var m=ctx.matrixStack();
+        var eye=ctx.camera().getPos();
+        float dt=ctx.tickCounter().getTickDelta(false);
+        for(var t:tracks.values()){
+            if(!(ctx.world().getEntityById(t.f.owner()) instanceof PlayerEntity p)) continue;
+            float age=t.age(dt);
+            int phase=t.f.phase();
+            Vec3d point=t.previous.lerp(t.f.point(),dt).subtract(eye);
+            boolean first=p==mc.player && mc.options.getPerspective().isFirstPerson();
+            if(t.flying()){
+                m.push();
+                m.translate(point.x,point.y,point.z);
+                float spin=switch(phase){
+                    case RISE -> 360*ease(age/11);
+                    case HANG -> 180*ease((age-14)/6);
+                    case RETURN -> 180+540*ease(age/12);
+                    default -> 180;
+                };
+                m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-p.getYaw()+28));
+                m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45+spin));
+                m.scale(1.18f,1.18f,1.18f);
+                mc.getItemRenderer().renderItem(p,t.mace,ModelTransformationMode.NONE,false,m,ctx.consumers(),
+                        ctx.world(),LightmapTextureManager.MAX_LIGHT_COORDINATE,OverlayTexture.DEFAULT_UV,p.getId());
+                m.pop();
+            }
+            var out=ctx.consumers().getBuffer(INK);
+            var mat=m.peek();
+            if(!first && (phase==AIM || phase==THROW || phase==CHARGE && age>14)){
+                Vec3d grip=grip(p).add(p.getLerpedPos(dt).subtract(p.getPos())).subtract(eye);
+                charge(mat,out,grip.add(0,.43,0),grip,t,age,1);
+            }
+            if(phase==RISE || phase==FALL || phase==RETURN || phase==HANG){
+                Vec3d velocity=t.f.point().subtract(t.previous);
+                int density=phase==FALL?5:phase==RISE?3:2;
+                for(int i=0;i<density;i++){
+                    double q=2*Math.PI*i/density+clock*.17;
+                    Vec3d tail=point.subtract(velocity.multiply(.35+.14*i))
+                            .add(Math.cos(q)*.44,(phase==HANG?.37:0),Math.sin(q)*.44);
+                    fork(mat,out,point,tail,clock/2+i,phase==FALL?.061:.028);
+                }
+                if(phase==FALL || phase==RISE){
+                    for(int i=0;i<9;i++){
+                        double q=i*2.4,d=.22+((clock+i*7)%9)*.068;
+                        Vec3d tip=point.add(d*Math.cos(q),0,d*Math.sin(q));
+                        Vec3d end=tip.subtract(velocity.multiply(.21+.052*i));
+                        Vec3d w=new Vec3d(-.035*Math.sin(q),0,.035*Math.cos(q));
+                        Dominion.quad(mat,out,tip.add(w),tip.subtract(w),end,end,i%3==1?0xff820e20:0xff22131b);
+                    }
+                }
+            }
+            t.wakes.removeIf(w->clock-w.born>7);
+            for(var w:t.wakes) wave(mat,out,w.at.subtract(eye),clock-w.born+dt,w.direction);
+            if(phase==HIT && age<10){
+                Vec3d foot=t.f.point().subtract(eye);
+                wave(mat,out,foot,age,0);
+                if(age<7) Dominion.discharge(mat,out,foot,p.getId(),age);
+                for(int i=0;i<17;i++){
+                    double q=2.4*i, u=age/10, r=(1.7+.82*Math.sin(7*i))*(1-(1-u)*(1-u));
+                    Vec3d chip=foot.add(Math.cos(q)*r,u*(1-u)*(1.4+2.2*Math.abs(Math.sin(i))),Math.sin(q)*r);
+                    Dominion.shard(mat,out,chip,q+age*.9,.086*(1-u),i%5==0?0xff93122a:0xff180e17);
+                }
+            }
+        }
+    }
+    private static void charge(MatrixStack.Entry m,VertexConsumer out,Vec3d head,Vec3d grip,Track t,float age,double scale){
+        boolean charged=t.f.phase()!=CHARGE;
+        if(t.f.phase()==AIM && age<5){
+            fork(m,out,head,head.add(.36,scale<1?2.1:11,.19),clock/2,.061*scale*(1-age/5));
+            fork(m,out,head,head.add(-.55,1.45,-.06),clock/2+4,.027*scale);
+        }
+        for(int i=0;i<(charged?6:3);i++){
+            double u=((clock+i*7)%23)/23.,q=5*u+i*2.4;
+            Vec3d pos=grip.lerp(head,u).add(.104*scale*Math.cos(q),0,.09*scale*Math.sin(q));
+            Dominion.shard(m,out,pos,q,.022*scale,i%2==0?0xffa40c25:0xff110911);
+        }
+        if(charged){
+            fork(m,out,grip,head,clock/3,.024*scale);
+            fork(m,out,head.add(-.19*scale,0,.05),head.add(.18*scale,.07,.05),clock/3+21,.033*scale);
+        }
+    }
+    private static void fork(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,int seed,double width){
+        double amp=Math.min(.48,b.distanceTo(a)*.23);
+        Vec3d last=a;
+        for(int i=1;i<=8;i++){
+            Vec3d next=i==8?b:a.lerp(b,i/8.).add(amp*Math.sin(seed+4*i),
+                    amp*.6*Math.cos(seed+2*i),amp*.63*Math.sin(seed-2*i));
+            Vec3d normal=next.subtract(last).crossProduct(last.add(next)).normalize().multiply(width*(1-i*.055));
+            Vec3d core=normal.multiply(.64);
+            Dominion.quad(m,out,last.subtract(normal),next.subtract(normal),next.subtract(core),last.subtract(core),0xffa30c26);
+            Dominion.quad(m,out,last.subtract(core),next.subtract(core),next.add(core),last.add(core),0xff08040a);
+            Dominion.quad(m,out,last.add(core),next.add(core),next.add(normal),last.add(normal),0xff71091c);
+            last=next;
+        }
+    }
+    // Broken conical pressure fronts. Their trailing vanes point against travel.
+    private static void wave(MatrixStack.Entry m,VertexConsumer out,Vec3d at,float age,int dir){
+        double t=age/(dir==0?10:7);
+        if(t>=1) return;
+        double radius=.12+(dir==0?4.7:dir<0?3.3:2.3)*(1-(1-t)*(1-t));
+        for(int i=0;i<32;i++){
+            if((i*13)%17<4) continue;
+            double a=i*Math.PI/16,b=a+.204,k=.91+.09*Math.cos(i*7);
+            Vec3d u=new Vec3d(Math.cos(a),0,Math.sin(a)),v=new Vec3d(Math.cos(b),0,Math.sin(b));
+            double r=radius*k, inner=r*(.78+.22*t),dy=dir==0?.05:-dir*r*.47;
+            Vec3d front=at.add(0,dy,0),back=front.add(0,(dir==0?.21:dir*.42)*(1-t),0);
+            int ink=dir==0?(i%3==0?0xff8b0c23:0xff180b10):(i%3==0?0xffb2a5ae:0xffeee5db);
+            Dominion.quad(m,out,front.add(u.multiply(r)),front.add(v.multiply(r)),back.add(v.multiply(inner)),back.add(u.multiply(inner)),ink);
+            if(i%4==0){
+                Vec3d tail=front.add(u.multiply(r*1.13)).add(0,(dir==0?.69:-dir*1.6)*(1-t),0);
+                Dominion.quad(m,out,front.add(u.multiply(r)),front.add(v.multiply(r)),tail,tail,ink);
+            }
+        }
+    }
+}

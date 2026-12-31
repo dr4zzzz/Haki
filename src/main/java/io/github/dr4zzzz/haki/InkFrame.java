@@ -64,6 +64,12 @@ final class InkFrame {
         void main() {
             ivec2 p=ivec2(gl_FragCoord.xy)-origin;
             // A negative age is a single pressure front during expansion.
+            if (age < -3.0) {
+                vec2 uv=vec2(p)/vec2(textureSize(scene,0))-.5;
+                float shade=clamp(-age-4.0,0.0,1.0)*(.26+.6*dot(uv,uv));
+                colour=vec4(texelFetch(scene,p,0).rgb*(1.0-shade),1.0);
+                return;
+            }
             if (age < 0.0) {
                 ivec2 size=textureSize(scene,0);
                 vec2 v=vec2(p)-vec2(size)*0.5;
@@ -126,6 +132,7 @@ final class InkFrame {
         copy=glGenTextures();
     }
 
+    static void shade(float amount){drawPass(-4-amount,0,0,0);}
     static void render(float age) { drawPass(age,0,0,0); }
     static boolean outline(int texture,float x,float y) { return drawPass(ImpactOptions.detail?0:1,texture,x,y); }
 

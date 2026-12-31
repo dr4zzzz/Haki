@@ -1,0 +1,220 @@
+package io.github.dr4zzzz.haki;
+
+import java.util.*;
+import net.fabricmc.fabric.api.event.lifecycle.v1.*;
+import net.fabricmc.fabric.api.networking.v1.*;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.minecraft.entity.*;
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.*;
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.codec.*;
+import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.registry.*;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.*;
+import net.minecraft.util.*;
+import net.minecraft.util.hit.*;
+import net.minecraft.util.math.*;
+import net.minecraft.world.RaycastContext;
+
+/** The airborne mace is a rendering of a cast. No item stack ever leaves inventory. */
+final class Skyfall {
+    static final int BEGIN=0, KEEP=1, CANCEL=2, FIRE=3;
+    static final int OFF=0, CHARGE=1, AIM=2, THROW=3, RISE=4, HANG=5, FALL=6,
+            HIT=7, RETURN=8, CATCH=9, MISS=10;
+    static final int WINDUP=26, RANGE=32;
+    static final float DAMAGE=18f;
+    record Input(int action,int target) implements CustomPayload {
+        static final Id<Input> ID=new Id<>(Identifier.of("haki","sky_input"));
+        public Id<Input> getId(){return ID;}
+    }
+    record Frame(int owner,int stage,int target,double x,double y,double z) implements CustomPayload {
+        static final Id<Frame> ID=new Id<>(Identifier.of("haki","sky_frame"));
+        public Id<Frame> getId(){return ID;}
+        int phase(){return stage & 15;}
+        int tick(){return stage >>> 4;}
+        Vec3d point(){return new Vec3d(x,y,z);}
+    }
+    private static final Map<ServerPlayerEntity,Cast> casts=new IdentityHashMap<>();
+    private static SoundEvent breach,crush;
+    static boolean busy(ServerPlayerEntity p){return casts.containsKey(p);}
+    private static SoundEvent sound(String name){
+        Identifier id=Identifier.of("haki",name);
+        return Registry.register(Registries.SOUND_EVENT,id,SoundEvent.of(id));
+    }
+    static void init(){
+        breach=sound("breach"); crush=sound("crush");
+        PayloadTypeRegistry.playC2S().register(Input.ID,PacketCodec.tuple(
+                PacketCodecs.VAR_INT,Input::action,PacketCodecs.VAR_INT,Input::target,Input::new));
+        PayloadTypeRegistry.playS2C().register(Frame.ID,PacketCodec.tuple(
+                PacketCodecs.VAR_INT,Frame::owner,PacketCodecs.VAR_INT,Frame::stage,
+                PacketCodecs.VAR_INT,Frame::target,PacketCodecs.DOUBLE,Frame::x,
+                PacketCodecs.DOUBLE,Frame::y,PacketCodecs.DOUBLE,Frame::z,Frame::new));
+        ServerPlayNetworking.registerGlobalReceiver(Input.ID,(msg,ctx)->
+            ctx.server().execute(()->input(ctx.player(),msg)));
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            for(var p:new ArrayList<>(casts.keySet())){
+                Cast c=casts.get(p);
+                if(c==null) continue;
+                if(!c.advance()){
+                    casts.remove(p);
+                    c.phase=OFF;
+                }
+                c.broadcast();
+            }
+        });
+        AttackEntityCallback.EVENT.register((player,world,hand,entity,hit)->
+                player instanceof ServerPlayerEntity p && busy(p) && p.getMainHandStack().isOf(Items.MACE)
+                        ? ActionResult.FAIL : ActionResult.PASS);
+        ServerPlayConnectionEvents.DISCONNECT.register((h,s)->casts.remove(h.player));
+        ServerLifecycleEvents.SERVER_STOPPED.register(s->casts.clear());
+    }
+
+    static boolean valid(PlayerEntity p,LivingEntity e){
+        return e!=p && (e instanceof MobEntity || e instanceof PlayerEntity)
+                && e.isAlive() && !e.isRemoved() && !e.isSpectator() && e.canHit()
+                && !e.isInvulnerable() && !e.isInvisibleTo(p) && !p.isTeammate(e)
+                && (!(e instanceof PlayerEntity other) || (!other.isCreative() && p.shouldDamagePlayer(other)));
+    }
+    static boolean clear(PlayerEntity p,Vec3d from,Vec3d to){
+        return p.getWorld().raycast(new RaycastContext(from,to,RaycastContext.ShapeType.COLLIDER,
+                RaycastContext.FluidHandling.NONE,p)).getType()==HitResult.Type.MISS;
+    }
+    // Same nearest visible box on both sides. A packet is never authority to hit an entity.
+    static LivingEntity pick(PlayerEntity p){
+        Vec3d eye=p.getEyePos(),ray=p.getRotationVec(1).multiply(RANGE),end=eye.add(ray);
+        double best=RANGE*RANGE;
+        LivingEntity result=null;
+        for(var e:p.getWorld().getEntitiesByClass(LivingEntity.class,new Box(eye,end).expand(1),e->valid(p,e))){
+            var box=e.getBoundingBox().expand(.075);
+            Vec3d hit=box.contains(eye)?eye:box.raycast(eye,end).orElse(null);
+            if(hit!=null && hit.squaredDistanceTo(eye)<best && clear(p,eye,hit)){
+                best=hit.squaredDistanceTo(eye);result=e;
+            }
+        }
+        return result;
+    }
+    static Vec3d grip(PlayerEntity p){
+        double hand=p.getMainArm()==Arm.RIGHT?1:-1;
+        return p.getEyePos().add(p.getRotationVec(1).multiply(.72))
+                .add(Vec3d.fromPolar(0,p.getYaw()+90).multiply(.32*hand)).add(0,-.18,0);
+    }
+    private static void input(ServerPlayerEntity p,Input in){
+        Cast c=casts.get(p);
+        if(c==null){
+            if(in.action==BEGIN && !p.isRemoved() && p.isAlive() && !p.isSpectator()
+                    && p.getMainHandStack().isOf(Items.MACE) && !p.isUsingItem()
+                    && !Conqueror.busy(p)) casts.put(p,new Cast(p));
+            return;
+        }
+        if(c.phase>AIM) return;
+        if(in.action==KEEP){c.lease=45;return;}
+        if(in.action==FIRE && c.phase==AIM && c.held()){
+            LivingEntity t=pick(p);
+            if(t!=null && t.getId()==in.target && c.allowed(t)){
+                c.target=t;c.enter(THROW);return;
+            }
+        }
+        c.lease=0;
+    }
+
+    static final class Cast {
+        final ServerPlayerEntity p;
+        final ServerWorld world;
+        final ItemStack weapon;
+        int phase=CHARGE,tick=0,lease=45;
+        LivingEntity target;
+        Vec3d at,start,anchor;
+        Cast(ServerPlayerEntity p){
+            this.p=p; world=(ServerWorld)p.getWorld(); weapon=p.getMainHandStack();
+            start=at=anchor=grip(p);
+        }
+        boolean held(){return p.getMainHandStack()==weapon && weapon.isOf(Items.MACE);}
+        boolean allowed(LivingEntity e){
+            return e!=null && e.getWorld()==world && valid(p,e) && p.squaredDistanceTo(e)<64*64
+                    && (!(e instanceof ServerPlayerEntity) || p.getServer().isPvpEnabled());
+        }
+        void play(SoundEvent sound,float volume,float pitch){
+            world.playSound(null,at.x,at.y,at.z,sound,SoundCategory.PLAYERS,
+                    volume*(.975f+.05f*world.random.nextFloat()),pitch*(.98f+.04f*world.random.nextFloat()));
+        }
+        void enter(int next){phase=next; tick=0; start=at;}
+        void miss(){target=null;enter(MISS);play(breach,.62f,1.35f);}
+        boolean move(Vec3d to){
+            if(!world.isChunkLoaded(BlockPos.ofFloored(to)) || !world.getWorldBorder().contains(BlockPos.ofFloored(to))
+                    || !clear(p,at,to)){miss();return false;}
+            at=to;return true;
+        }
+        boolean advance(){
+            if(p.isRemoved() || !p.isAlive() || p.isSpectator() || p.getWorld()!=world) return false;
+            tick++;
+            if(phase<=THROW && !held()) return false;
+            if(phase<=AIM){
+                at=grip(p);
+                if(--lease<=0) return false;
+                if(phase==CHARGE && tick>=WINDUP){enter(AIM);play(Conqueror.STRIKE,1.18f,.78f);}
+                return true;
+            }
+            if(phase>=THROW && phase<=FALL && (!allowed(target)
+                    || (phase>=RISE && target.getPos().squaredDistanceTo(anchor)>24*24))){
+                if(phase==THROW) return false;
+                miss();return true;
+            }
+            switch(phase){
+                case THROW -> {
+                    at=grip(p);
+                    if(tick>=6){
+                        anchor=target.getPos();
+                        if(!clear(p,p.getEyePos(),at)) return false;
+                        enter(RISE);play(breach,1.3f,1.07f);
+                    }
+                }
+                case RISE -> {
+                    double u=tick/11.0, horizontal=u*u*(3-2*u);
+                    Vec3d peak=target.getPos().add(0,32,0);
+                    Vec3d to=start.lerp(peak,horizontal);
+                    to=new Vec3d(to.x,start.y+(peak.y-start.y)*(1-Math.pow(1-u,2.4)),to.z);
+                    if(move(to) && tick==11) enter(HANG);
+                }
+                case HANG -> {
+                    if(move(target.getPos().add(0,32+.16*Math.sin(tick*Math.PI/10),0)) && tick==20){
+                        enter(FALL);play(breach,2.6f,.76f);
+                    }
+                }
+                case FALL -> {
+                    double u=tick/8.0;
+                    Vec3d foot=target.getPos().add(0,.08,0);
+                    if(!move(start.lerp(foot,.08*u+.92*u*u))) break;
+                    if(tick==5) play(breach,2.1f,1.18f);
+                    if(tick==8){
+                        if(!allowed(target) || !target.damage(world.getDamageSources().indirectMagic(p,p),DAMAGE)){
+                            miss();break;
+                        }
+                        enter(HIT);play(crush,1.9f,.89f);
+                    }
+                }
+                case HIT,MISS -> {if(tick>=(phase==HIT?20:3)) enter(RETURN);}
+                case RETURN -> {
+                    Vec3d hand=grip(p);
+                    if(hand.squaredDistanceTo(at)>96*96) return false;
+                    double u=tick/12.0;
+                    // The recall is a harmless visual. Retract to the hand if a wall intervenes.
+                    Vec3d to=start.lerp(hand,u*u*(3-2*u)).add(0,Math.sin(u*Math.PI)*2.4,0);
+                    if(!clear(p,at,to) || tick>=12){
+                        at=hand;enter(CATCH);play(breach,.48f,.73f);
+                    } else at=to;
+                }
+                case CATCH -> {if(tick>=12) return false;}
+            }
+            return true;
+        }
+        void broadcast(){
+            Frame f=new Frame(p.getId(),phase+(tick<<4),target==null?-1:target.getId(),at.x,at.y,at.z);
+            for(var viewer:PlayerLookup.around(world,p.getPos(),112))
+                if(ServerPlayNetworking.canSend(viewer,Frame.ID)) ServerPlayNetworking.send(viewer,f);
+        }
+    }
+}
