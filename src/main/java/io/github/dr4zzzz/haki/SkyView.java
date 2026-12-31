@@ -79,7 +79,7 @@ public final class SkyView {
         }
         boolean flying(){return f.phase()>=RISE && f.phase()!=CATCH;}
     }
-    private record Wake(Vec3d at,int born,int direction){}
+    private record Wake(Vec3d at,int born,Vec3d normal){}
     // Limited Hermite tangents preserve the exact endpoints, including a stop or reversal.
     private static double slope(double a,double b){return a*b<=0?0:2*a*b/(a+b);}
     private static double curve(double p,double a,double b,double n,double u){
@@ -193,7 +193,14 @@ public final class SkyView {
         if(f.phase()==FALL && (f.tick()==0 || f.tick()==5))
             sound(mc,f,Skyfall.breach,f.tick()==0?5.6f:3.6f,f.tick()==0?.76f:1.18f);
         if((f.phase()==RISE && f.tick()==0) || f.phase()==FALL && (f.tick()==3 || f.tick()==5 || f.tick()==7))
-            t.wakes.add(new Wake(f.point(),t.serial,f.phase()==RISE?1:-1));
+        {
+            // Freeze the normal and the location when the wave breaks.
+            Vec3d normal=f.phase()==RISE?new Vec3d(0,1,0):t.prior==null?new Vec3d(0,-1,0)
+                    :f.point().subtract(t.prior.point()).normalize();
+            if(normal.lengthSquared()<.01) normal=new Vec3d(0,-1,0);
+            Vec3d at=f.phase()==RISE?f.point().add(0,2.5,0):f.point();
+            t.wakes.add(new Wake(at,t.serial,normal));
+        }
         if(f.phase()==HIT && f.tick()==0){
             float power=(float)Math.max(0,1-mc.player.getPos().distanceTo(f.point())/38);
             if(power>0){kick=clock;force=power;}
@@ -245,13 +252,36 @@ public final class SkyView {
         return age>=0 && age<7?force*(1-age/7)*(float)Math.sin(age*2.65)*1.6f:0;
     }
     private static float ease(float x){x=MathHelper.clamp(x,0,1);return x*x*(3-2*x);}
-    // Shared arm beats, in degrees above rest. The wrist trails the shoulder.
+    // Six ticks to release. Load down into the shoulder, drive upward, then
+    // let the empty arm carry through while the wrist catches up.
+    private static float load(float a){return ease(a/2.35f)*(1-ease((a-2.35f)/2.3f));}
+    private static float drive(float a){return ease((a-2.35f)/4.65f);}
+    private static float throwLift(float a){return 84-30*load(a)+94*drive(a);}
+    private static float sweepTime(int phase,float a){
+        return phase==THROW?a:phase==RISE?6+a:0;
+    }
+    private static float follow(float a){return drive(a)*(1-ease((a-7)/9));}
+    private static org.joml.Quaternionf wrist(float h,float angle,float time,float recoil){
+        float back=load(time),snap=ease((time-4)/2);
+        var q=new org.joml.Quaternionf().rotationXYZ(
+                (80-angle)*.010f+.30f*back-.24f*snap,
+                h*(-.42f+.17f*back),h*(.45f-.14f*back+.16f*recoil+.11f*snap));
+        if(h<0) q.rotateY((float)Math.PI);
+        return q;
+    }
+    private static org.joml.Vector3f palm(float h,float angle,float time,float weight,float recoil){
+        float bend=(float)Math.toRadians(angle),back=load(time),push=follow(time);
+        float x=h*(.56f-weight*.18f-.11f*push);
+        float y=-.52f+weight*(.29f-.43f*(float)Math.cos(bend))-.08f*recoil+.13f*push;
+        float z=-.72f+weight*(.25f-.48f*(float)Math.sin(bend))+.09f*back+.14f*recoil-.16f*push;
+        return new org.joml.Vector3f(x,y,z);
+    }
     private static float lift(Track t,float a){
         return switch(t.f.phase()){
             case CHARGE -> 84*ease(a/22)-8*(float)Math.sin(Math.PI*ease(a/9));
             case AIM -> 84+4*ease(a/1.3f)*(1-ease((a-1.3f)/3.7f));
-            case THROW -> 84-29*ease(a/3)+113*ease((a-3)/3);
-            case RISE -> 168-137*ease((a-1)/10);
+            case THROW -> throwLift(a);
+            case RISE -> a<1?throwLift(a+6):178-147*ease((a-1)/10);
             case HANG,FALL,HIT -> 31;
             case MISS -> MathHelper.lerp(ease(a/3),t.missLift,31f);
             case RETURN -> 31+62*ease((a-3)/9);
@@ -267,8 +297,15 @@ public final class SkyView {
         float a=t.age();
         float weight=t.f.phase()==CHARGE?ease(a/6):t.f.phase()==CATCH?1-ease((a-7)/5):1;
         arm.pitch=MathHelper.lerp(weight,arm.pitch,-lift(t,a)*.0174533f);
-        arm.yaw=MathHelper.lerp(weight,arm.yaw,right?-.13f:.13f);
-        arm.roll=MathHelper.lerp(weight,arm.roll,right?.09f:-.09f);
+        float time=sweepTime(t.f.phase(),a),back=load(time),push=follow(time);
+        float h=right?1:-1;
+        arm.yaw=MathHelper.lerp(weight,arm.yaw,h*(-.13f+.18f*back+.12f*push));
+        arm.roll=MathHelper.lerp(weight,arm.roll,h*(.09f+.11f*back-.08f*push));
+        if(time>0){
+            var balance=right?model.leftArm:model.rightArm;
+            balance.pitch+=.25f*push-.36f*back;
+            balance.roll-=h*(.14f*back+.12f*push);
+        }
     }
     public static boolean absent(LivingEntity entity,Arm arm,ItemStack stack){
         Track t=tracks.get(entity.getId());
@@ -285,21 +322,18 @@ public final class SkyView {
         float weight=phase==CHARGE?ease(a/17):phase==CATCH?1-ease((a-6)/6):1;
         boolean left=p.getMainArm()==Arm.LEFT;
         float h=left?-1:1;
-        float bend=(float)Math.toRadians(angle);
-        float pull=phase==THROW?ease(a/3)*(1-ease((a-3)/3)):0;
+        float time=sweepTime(phase,a);
         float recoil=phase==CATCH?ease(a/3)*(1-ease((a-3)/5)):0;
-        float x=h*(.56f-weight*.18f+.09f*pull);
-        float y=-.52f+weight*(.29f-.43f*(float)Math.cos(bend))-.08f*recoil;
-        if(phase==AIM && a<5) y-=.052f*ease(a/1.3f)*(1-ease((a-1.3f)/3.7f));
-        float z=-.72f+weight*(.25f-.48f*(float)Math.sin(bend))+.16f*pull+.14f*recoil;
+        var handPos=palm(h,angle,time,weight,recoil);
+        if(phase==AIM && a<5) handPos.y-=.052f*ease(a/1.3f)*(1-ease((a-1.3f)/3.7f));
         var mc=MinecraftClient.getInstance();
         m.push();
-        m.translate(x,y,z);
+        m.translate(handPos.x,handPos.y,handPos.z);
         // Render the actual skin and sleeve with their wrist at the grip.
         if(weight>.02f && !p.isInvisible() && mc.getEntityRenderDispatcher().getRenderer(p) instanceof PlayerEntityRenderer renderer){
             m.push();
-            m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(h*22));
-            m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-42-angle*.24f));
+            m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(h*(22-12*follow(time))));
+            m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-42-angle*.24f+18*follow(time)-9*load(time)));
             m.translate(0,-.6*(1-weight),.38*(1-weight));
             m.translate(h*.3125,-.68,0);
             if(left) renderer.renderLeftArm(m,buffers,light,p); else renderer.renderRightArm(m,buffers,light,p);
@@ -314,9 +348,7 @@ public final class SkyView {
             m.translate(h*pose.translation.x*idle,pose.translation.y*idle,pose.translation.z*idle);
             var rotation=new org.joml.Quaternionf().rotationXYZ(
                     pose.rotation.x*.0174533f,h*pose.rotation.y*.0174533f,h*pose.rotation.z*.0174533f);
-            var grip=new org.joml.Quaternionf().rotationXYZ(
-                    (80-angle)*.010f,h*(-.42f+.25f*pull),h*(.45f-.61f*pull+.16f*recoil));
-            if(left) grip.rotateY((float)Math.PI);
+            var grip=wrist(h,angle,time,recoil);
             m.multiply(rotation.slerp(grip,weight));
             m.scale(pose.scale.x*idle+.68f*weight,pose.scale.y*idle+.68f*weight,pose.scale.z*idle+.68f*weight);
             m.translate(.22*weight,.22*weight,0);
@@ -368,12 +400,11 @@ public final class SkyView {
                 if(first && grip>0){
                     // Match the held renderer's FOV, pivot and wrist at both boundaries.
                     float ratio=MathHelper.clamp(t.handFov/Math.abs(ctx.projectionMatrix().m11()),.45f,2.5f);
-                    float angle=launch?168:93,h=p.getMainArm()==Arm.RIGHT?1:-1;
-                    float rad=angle*.0174533f;
-                    var wrist=new org.joml.Quaternionf().rotationXYZ((80-angle)*.010f,-.42f*h,.45f*h);
-                    if(h<0) wrist.rotateY((float)Math.PI);
+                    float angle=launch?throwLift(6):93,h=p.getMainArm()==Arm.RIGHT?1:-1;
+                    float time=launch?6:0;
+                    var wrist=wrist(h,angle,time,0);
                     var offset=new org.joml.Vector3f(.22f,.22f,0).mul(.68f).rotate(wrist)
-                            .add(.38f*h,-.23f-.43f*(float)Math.cos(rad),-.47f-.48f*(float)Math.sin(rad));
+                            .add(palm(h,angle,time,1,0));
                     offset.x*=ratio;offset.y*=ratio;
                     offset.rotate(ctx.camera().getRotation());
                     point=point.lerp(new Vec3d(offset.x,offset.y,offset.z),grip);
@@ -415,7 +446,7 @@ public final class SkyView {
                 }
             }
             t.wakes.removeIf(w->t.time()-w.born>=7);
-            for(var w:t.wakes) pressure(mat,ctx.consumers(),ctx.camera(),w.at.subtract(eye),t.time()-w.born,w.direction);
+            for(var w:t.wakes) PressureRing.draw(mat,ctx.consumers(),w.at.subtract(eye),w.normal,t.time()-w.born);
             if(phase==HIT && age<10){
                 if(t.floor==null) t.floor=new FloorStrike(ctx.world(),p,t.f.point());
                 t.floor.draw(mat,ctx.consumers(),eye,age,sprite("fault"),sprite("burst"));
@@ -423,7 +454,6 @@ public final class SkyView {
         }
     }
 
-    private static final RenderLayer PRESSURE=sprite("pressure");
     private static RenderLayer sprite(String name){
         return RenderLayer.getEntityCutoutNoCull(HakiPalette.texture(Dominion.texture(name)));
     }
@@ -501,17 +531,5 @@ public final class SkyView {
     private static Vec3d axis(Camera camera,float x,float y){
         var v=new org.joml.Vector3f(x,y,0).rotate(camera.getRotation());
         return new Vec3d(v.x,v.y,v.z);
-    }
-    private static void pressure(MatrixStack.Entry mat,VertexConsumerProvider buffers,Camera camera,
-                                 Vec3d at,float age,int direction){
-        if(age<0 || age>=7) return;
-        double t=age/7, radius=.15+(direction<0?3.3:2.3)*t*(2-t);
-        // Equal axes keep the leading shock front circular. Mirror the trailing
-        // pixels on descent and let the expanding front trail the mace.
-        Vec3d right=axis(camera,1,0).multiply(radius);
-        Vec3d up=axis(camera,0,direction);
-        Vec3d center=at.subtract(up.multiply(radius*.18));
-        frame(mat,buffers,PRESSURE,center.subtract(up.multiply(radius)),right,
-                up.multiply(2*radius),(int)(8*t),0xffffffff);
     }
 }

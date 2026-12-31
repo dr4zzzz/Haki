@@ -22,7 +22,7 @@ public final class Dominion {
     private static final Identifier WHITE = Identifier.of("haki","textures/entity/fleck.png");
     private static final List<Effect> events = new ArrayList<>();
     private static int clock, localBeat;
-    private record Contact(ClientWorld world,Vec3d pos,int kind,int born,int attacker,Vec3d blade,Vec3d side,Vec3d up,boolean ground) {}
+    private record Contact(ClientWorld world,Vec3d pos,int kind,int born,int attacker,Vec3d blade,Vec3d side,Vec3d up,boolean ground,boolean horizontal) {}
     private static final List<Contact> contacts=new ArrayList<>();
     private static final int HARDEN=4, BREAK=5;
     private static void contact(ClientWorld world,Vec3d pos,int kind,int attacker) {
@@ -43,12 +43,9 @@ public final class Dominion {
             blade=user.getEyePos().add(forward.multiply(reach)).subtract(up.multiply(.18*reach));
             side=side.multiply(1.05*reach/44);
             up=up.multiply(1.05*reach/44);
-            // Mirror the hand, then shear the diagonal into a horizontal sweep.
-            // The branches and square steps travel with the main stroke.
             if ((swing & 1)!=0) side=side.multiply(-1);
-            if ((swing & 2)!=0) side=side.subtract(up.multiply(.55));
         }
-        contacts.add(new Contact(world,pos,kind,clock,attacker,blade,side,up,ground));
+        contacts.add(new Contact(world,pos,kind,clock,attacker,blade,side,up,ground,(swing & 2)!=0));
     }
 
     static void coatingEffect(net.minecraft.entity.Entity user,boolean harden) {
@@ -671,6 +668,18 @@ public final class Dominion {
         }
     }
 
+    private static final Identifier SWEEP=texture("slash_horizontal");
+    private static void sweep(MatrixStack.Entry m,VertexConsumer out,Vec3d center,Vec3d side,Vec3d up,float age){
+        // Reveal whole texel columns from the leading hand, then erase the tail.
+        int start=(int)Math.max(0,(age-1.8f)*20),end=Math.min(64,(int)(18+age*27));
+        if(start>=end) return;
+        Vec3d a=center.add(side.multiply((32-start)*.78));
+        Vec3d b=center.add(side.multiply((32-end)*.78));
+        Vec3d height=up.multiply(7.8);
+        tile(m,out,a.add(height),b.add(height),b.subtract(height),a.subtract(height),
+                start/64f,0,end/64f,1,HakiPalette.slash(0xff89132b));
+    }
+
     private static void renderContacts(MatrixStack stack,VertexConsumerProvider buffers,ClientWorld world,
                                        Vec3d eye,float dt) {
         for (var c:contacts) {
@@ -688,6 +697,11 @@ public final class Dominion {
                 burst(stack.peek(),buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(HakiPalette.texture(BURST))),
                         Vec3d.ZERO,(int)time,seed);
                 stack.pop();
+            }
+            if(c.blade!=null && c.horizontal){
+                if(time<5) sweep(stack.peek(),buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(SWEEP)),
+                        c.blade.subtract(eye),c.side,c.up,time);
+                continue;
             }
             var out=buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
             if (c.blade!=null && time<5) {
