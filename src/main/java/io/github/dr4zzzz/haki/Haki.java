@@ -62,7 +62,7 @@ public final class Haki implements ModInitializer {
         Registry.register(Registries.ITEM, Identifier.of("haki", "test_knot"), TEST_KNOT);
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.INGREDIENTS)
                 .register(entries -> entries.add(KNOT));
-        for (int i = 1; i <= 3; i++) {
+        for (int i = 1; i <= 4; i++) {
             Item tester = Registry.register(Registries.ITEM, Identifier.of("haki", "tester" + i), new KnotTester());
             ItemGroupEvents.modifyEntriesEvent(ItemGroups.INGREDIENTS).register(entries -> entries.add(tester));
         }
