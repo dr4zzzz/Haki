@@ -26,6 +26,17 @@ final class InkFrame {
         }
         void main() {
             ivec2 p=ivec2(gl_FragCoord.xy)-origin;
+            // A negative age is a single pressure front during expansion.
+            if (age < 0.0) {
+                ivec2 size=textureSize(scene,0);
+                vec2 v=vec2(p)-vec2(size)*0.5;
+                float t=clamp(-age-1.0,0.0,1.0);
+                float d=length(v)/float(size.y);
+                float band=1.0-smoothstep(0.0,0.085,abs(d-t*1.1));
+                ivec2 shift=ivec2(v/max(1.0,length(v))*band*sin(t*3.14159)*float(size.y)*0.009);
+                colour=texelFetch(scene,clamp(p-shift,ivec2(0),size-1),0);
+                return;
+            }
             int stride=max(1,textureSize(scene,0).y/640);
             ivec2 dx=ivec2(stride,0), dy=ivec2(0,stride);
             float c=tone(p);

@@ -18,6 +18,31 @@ public final class Ritual {
     private static ClientPlayerEntity actor;
     private static Vec3d origin;
     private static int start;
+    private static ClientPlayerEntity heldBy;
+    private static boolean winding;
+    private static int quickStart, quickOffset;
+    private static void send(int action) {
+        if (ClientPlayNetworking.canSend(Conqueror.Cast.ID))
+            ClientPlayNetworking.send(new Conqueror.Cast(enabled && !MinecraftClient.getInstance().player.isInvisible(),action));
+    }
+    static void domain(ClientPlayerEntity p,int state) {
+        if (state==Conqueror.ABORT) {
+            if (conquering) clear();
+            heldBy=null;
+        } else if (state==Conqueror.CHARGING) {
+            begin(p,true);
+            winding=conquering;
+        } else {
+            if (!locked(p)) begin(p,true);
+            winding=false;
+            if (conquering) {
+                int elapsed=Math.min(33,p.age-start);
+                start=p.age-(Conqueror.RELEASE-Conqueror.lead(state));
+                quickStart=p.age;
+                quickOffset=Math.max(0,p.age-start-elapsed);
+            }
+        }
+    }
     public static final int END = Conqueror.SCENE_TICKS;
     public static int duration() { return conquering ? Conqueror.ROOM_TICKS : END; }
     private static net.minecraft.client.world.ClientWorld sceneWorld;
@@ -28,10 +53,12 @@ public final class Ritual {
 
     public static boolean locked(Entity entity) {
         return conquering && entity != null && entity == actor && actor.isAlive()
-                && actor.age-start < duration() && entity.getWorld() == sceneWorld;
+                && (winding || actor.age-start < duration()) && entity.getWorld() == sceneWorld;
     }
 
     private static void clear() {
+        winding=false;
+        quickOffset=0;
         StrikeShot.clear();
         actor = null;
         sceneWorld = null;
@@ -66,12 +93,22 @@ public final class Ritual {
         var toggle = key("scene", GLFW.GLFW_KEY_K);
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler,client) -> {
             clear();
+            heldBy=null;
             requested = -1000;
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             var p = client.player;
-            if (actor != null && (p != actor || p.age-start >= duration() || !p.isAlive()
+            if (actor != null && (p != actor || (!winding && p.age-start >= duration()) || !p.isAlive()
                     || p.isSpectator() || client.world != sceneWorld || p.squaredDistanceTo(origin)>9)) clear();
+            if (heldBy!=null) {
+                if (heldBy!=p || client.currentScreen!=null || !client.isWindowFocused() || !p.isAlive()) {
+                    if (p!=null) send(Conqueror.CANCEL);
+                    heldBy=null;
+                } else if (!conquer.isPressed()) {
+                    send(Conqueror.FIRE);
+                    heldBy=null;
+                } else if ((p.age-requested)%20==0) send(Conqueror.KEEP);
+            }
             if (locked(p)) {
                 steady(p);
                 // Drain queued actions instead of replaying them at the end.
@@ -95,11 +132,13 @@ public final class Ritual {
                 p.sendMessage(Text.literal("Conqueror’s impact frames " + (flash ? "on" : "off")), true);
             }
             while (conquer.wasPressed()) {
-                if (ClientPlayNetworking.canSend(Conqueror.Cast.ID)) {
+                if (heldBy==null && ClientPlayNetworking.canSend(Conqueror.Cast.ID)) {
                     requested = p.age;
                     castYaw = p.getYaw();
                     castPitch = p.getPitch();
-                    ClientPlayNetworking.send(new Conqueror.Cast(enabled && !p.isInvisible()));
+                    send(Conqueror.START);
+                    if (conquer.isPressed()) heldBy=p;
+                    else send(Conqueror.FIRE);
                 }
             }
             while (activate.wasPressed()) {
@@ -139,7 +178,11 @@ public final class Ritual {
     public static boolean playing(Entity e) {
         return actor != null && e == actor && MinecraftClient.getInstance().getCameraEntity() == actor;
     }
-    public static float time(float delta) { return actor.age - start + delta; }
+    public static float time(float delta) {
+        float t=actor.age-start+delta;
+        if (winding) return Math.min(33,t);
+        return t-quickOffset*(1-ease((actor.age-quickStart+delta)/12));
+    }
     public static float ease(float t) {
         float x = MathHelper.clamp(t, 0, 1);
         return x*x*(3-2*x);
