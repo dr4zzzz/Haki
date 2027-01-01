@@ -13,6 +13,14 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew build --stacktrace
+      - name: Start a server with the mod
+        run: |
+          mkdir -p run && echo eula=true > run/eula.txt
+          (for i in $(seq 90); do sleep 2; grep -qs 'Done (' server.log && break; done; echo stop; sleep 20) \
+            | timeout 300 ./gradlew runServer --args nogui > server.log 2>&1 || true
+          tail -n 40 server.log
+          grep -q 'Done (' server.log
+          ! grep -E 'Mixin apply .*failed|InvalidInjectionException|Errors in registry|Failed to load registries' server.log
       - uses: actions/upload-artifact@v4
         with:
           name: Haki-Fabric-1.21.1

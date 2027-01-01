@@ -5,9 +5,13 @@ Minecraft Haki Mod – Fabric 1.21.1
 
 Use a crafting table. Place four strings above, below, left and right of the empty centre. You can also use `/give @s haki:knot` with cheats enabled.
 
-Carry the knot in any player inventory slot. Killing a hostile mob adds 10 willpower and other mobs give 5. The fullest incomplete knot gets the charge. Check its tooltip for progress. At 100, hold it and right-click to spend the charge on 30 seconds of Strength I and Resistance I. The knot can recharge during its cooldown.
+Carry the knot in any inventory slot and damage hostile mobs. It needs 400 damage in total, about 20 zombies. Neutral mobs count half. Passive mobs, villagers, tamed pets and golems you built count for nothing. At 100, hold the knot and right-click to awaken Haki.
 
-For a quick test, give yourself a nearly full knot with `/give @s haki:knot[haki:willpower=95,minecraft:custom_model_data=2]`. Kill a cow, check the gold meter and activate the knot. Try saving and reloading with a partial charge.
+- **Armament (H):** a 60-second meter. Starting it costs 2 seconds. It refills from damage while it is off.
+- **Mace throw (hold right-click):** costs 5 to 15 seconds of Armament. Sneak to use an offhand item instead.
+- **Conqueror's (hold J with a sword):** awakens when you help defeat a Warden, Wither, Elder Guardian or Ender Dragon. Then it needs a full meter.
+
+To test without charging, use `/give @s haki:test_knot`. It gives unlimited Haki while carried. To test the real costs, use `/give @s haki:knot[haki:willpower=99,minecraft:custom_model_data=2]` and hit a zombie.
 
 ## Windows development
 

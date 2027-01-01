@@ -174,7 +174,7 @@ final class HakiHud {
         return switch (c) {
             case '0' -> 075557; case '1' -> 026227; case '2' -> 071747; case '3' -> 071717;
             case '4' -> 055711; case '5' -> 074717; case '6' -> 074757; case '7' -> 071122;
-            case '8' -> 075757; case '9' -> 075717; case '-' -> 000700; case 's' -> 003636;
+            case '8' -> 075757; case '9' -> 075717; case '-' -> 000700; case 's' -> 000326;
             case '%' -> 051245; default -> 0;
         };
     }
