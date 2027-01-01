@@ -23,13 +23,14 @@ jobs:
           ! grep -E 'Mixin apply .*failed|InvalidInjectionException|Errors in registry|Failed to load registries' server.log
       - name: Play the punch in a real client
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 webp > /dev/null
           mkdir -p demo/saves && cp -r run/world demo/saves/demo
           printf '%s\n' onboardAccessibility:false tutorialStep:none pauseOnLostFocus:false renderDistance:5 simulationDistance:5 guiScale:2 soundCategory_master:0.0 maxFps:60 enableVsync:false 'graphicsMode:0' narrator:0 > demo/options.txt
           LIBGL_ALWAYS_SOFTWARE=1 timeout 780 xvfb-run -a -s '-screen 0 1280x720x24' \
             ./gradlew runDemoClient --args='--quickPlaySingleplayer demo --width 960 --height 540' > client.log 2>&1 || true
           grep -E 'DEMO|Mixin apply|InvalidInjection|Exception|crash' client.log | head -n 60 || true
           tail -n 25 client.log
+          for f in demo/shots/*.png; do cwebp -quiet -q 82 "$f" -o "${f%.png}.webp" && rm "$f"; done
           ls demo/shots | wc -l
           grep -q 'DEMO PASSED' client.log
       - uses: actions/upload-artifact@v4
@@ -46,11 +47,11 @@ jobs:
           name: Haki-Fabric-1.21.1
           path: build/libs/haki-*.jar
           if-no-files-found: error
-      # Keeps only the newest JAR, as a single commit, for a direct download without a ZIP.
+      # Keeps only the newest JAR and the in-game test pictures, as a single commit, for a direct download without a ZIP.
       - name: Put the JAR on the builds branch
         if: github.event_name == 'push' && github.ref_name != 'builds'
         run: |
-          mkdir out && cp build/libs/haki-*.jar out/ && cd out
+          mkdir out && cp build/libs/haki-*.jar out/ && cp -r demo/shots out/test-shots && cd out
           git init -q -b builds
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
