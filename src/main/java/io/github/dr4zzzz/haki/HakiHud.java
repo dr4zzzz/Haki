@@ -98,6 +98,7 @@ final class HakiHud {
         // Draw only the original texture. Undrawn texels reveal the world.
         region(d,0,0,28,26);
         region(d,32,0,30,26);
+        region(d,66,0,2,26); // Right edge of the Conqueror's bar. The crown icon starts at 68.
         boolean crowned=practice || king;
         float gold=!crowned ? 0 : practice ? 1 : Math.min((charge>=Haki.MAX ? Haki.MAX : fill)/Haki.MAX,
                 recovery>0 ? 1-recovery/(float)Balance.KING_COOLDOWN : 1);

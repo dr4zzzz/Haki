@@ -6,7 +6,7 @@
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
-- Version `0.1.0-alpha.74-armament-meter`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
+- Version `0.1.0-alpha.75-bar-fix`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
 - https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-69-balance
 
 ## Momentum throw: implemented in alpha.64
@@ -84,6 +84,9 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - HUD plate shows percent. Saved meters keep their proportion.
 - CI now puts the newest JAR on the `builds` branch (one commit, overwritten each time), so it can be sent to the user in chat. **Always send the JAR in chat**, not only a GitHub link.
 
+## alpha.75 (same branch)
+- Fixed: the right edge of the Conqueror's bar (columns 66-67 of `status.png`) was missing since the alpha.72 crown.
+
 ## Still to check in game
 - alpha.74: meter dropping once per hit, and a throw surviving hits while charging.
 - alpha.72: the crown filling smoothly, emptying after a cast, and staying grey while locked.
@@ -100,4 +103,4 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User tests the alpha.74 JAR, then decides how Advanced Armament is earned.
+User tests the alpha.75 JAR, then decides how Advanced Armament is earned.
