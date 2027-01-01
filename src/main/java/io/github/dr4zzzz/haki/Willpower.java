@@ -97,7 +97,13 @@ final class Willpower {
                             Trial.reset(p);
                             p.sendMessage(Text.translatable("haki.reset"),false);
                             return 1;
-                        }))));
+                        }))
+                        // Operators only: see the hand after any of the four steps. Nothing is earned.
+                        .then(net.minecraft.server.command.CommandManager.literal("look").then(net.minecraft.server.command.CommandManager
+                                .argument("step",com.mojang.brigadier.arguments.IntegerArgumentType.integer(1,4)).executes(c -> {
+                            Trial.preview(c.getSource().getPlayerOrThrow(),com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c,"step"));
+                            return 1;
+                        })))));
         ServerPlayConnectionEvents.JOIN.register((handler,sender,server) -> sync(handler.player,false));
         ServerPlayerEvents.AFTER_RESPAWN.register((old,p,alive) -> sync(p,false));
     }

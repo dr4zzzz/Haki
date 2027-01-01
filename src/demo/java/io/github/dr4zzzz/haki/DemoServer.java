@@ -18,6 +18,8 @@ public final class DemoServer implements ModInitializer {
     private static void run(MinecraftServer s,String... lines) {
         for (String line : lines) s.getCommandManager().executeWithPrefix(s.getCommandSource(),line);
     }
+    /** Time for the previews of the other three looks. */
+    private static final int LOOKS=265;
     private void check(boolean ok,String what) {
         System.out.println((ok ? "DEMO ok: " : "DEMO FAILED: ")+what);
         failed|=!ok;
@@ -94,23 +96,32 @@ public final class DemoServer implements ModInitializer {
             check(Willpower.arm(p)==0 && !Armament.active(p),"the meter is empty and Armament is off");
             check(squire.struck(),"the helm stays crooked");
         }
-        if (t==PunchPose.END+60) {
-            check(!Trial.busy(p),"control is back");
+        if (t==PunchPose.END+12) check(DemoClient.step()==1,"the look at the hand follows the scene");
+        if (t==PunchPose.END+45) {
+            check(!Trial.busy(p) && DemoClient.step()==0,"control is back and the hand is down");
+            check(DemoClient.inked(),"both impact drawings were on screen");
+            Trial.preview(p,2);
+            stage="look2";
+        }
+        if (t==PunchPose.END+90) { Trial.preview(p,3); stage="look3"; }
+        if (t==PunchPose.END+150) { Trial.preview(p,4); stage="look4"; }
+        if (t==PunchPose.END+LOOKS) {
+            check(DemoClient.step()==0 && Trial.steps(p)==Trial.SQUIRE,"previews earn nothing");
             stage="again";
             run(s,"tick rate 20");
             Willpower.setArm(p,Willpower.CAP);
             Armament.start(p);
         }
-        if (t==PunchPose.END+70) { Trial.hit(p,squire); check(Trial.busy(p),"it can be replayed"); }
-        if (t==2*PunchPose.END+90) {
-            check(Trial.steps(p)==Trial.SQUIRE && !DemoClient.popped(),"a replay gives no second step and no pop-up");
+        if (t==PunchPose.END+LOOKS+10) { Trial.hit(p,squire); check(Trial.busy(p),"it can be replayed"); }
+        if (t==2*PunchPose.END+LOOKS+30) {
+            check(Trial.steps(p)==Trial.SQUIRE && !DemoClient.popped(),"a replay gives no second step and no second look");
             var saved=new net.minecraft.nbt.NbtCompound();
             p.writeNbt(saved);
             check(saved.toString().contains("haki:advanced_steps"),"the step is in the player's save file");
             stage="dead";
             run(s,"kill @a");
         }
-        if (t==2*PunchPose.END+160) {
+        if (t==2*PunchPose.END+LOOKS+100) {
             check(p.isAlive() && Trial.steps(p)==Trial.SQUIRE,"the step survives death");
             System.out.println(failed ? "DEMO ENDED WITH FAILURES" : "DEMO PASSED");
             stage="end";

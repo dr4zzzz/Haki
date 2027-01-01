@@ -15,7 +15,12 @@ public final class DemoClient implements ClientModInitializer {
     private static double last=-1;
     private static String stage="";
     private static volatile int pops;
-    static boolean popped() { return pops>1; }
+    static boolean popped() { return pops!=1; }
+    private static volatile int drawn;
+    /** Both drawings of the impact frame reached the screen. */
+    static boolean inked() { return (drawn&3)==3; }
+    private static boolean looking() { return stage.startsWith("look"); }
+    static int step() { return HandLook.step(); }
     private boolean hooked;
 
     @Override public void onInitializeClient() {
@@ -25,8 +30,9 @@ public final class DemoClient implements ClientModInitializer {
                 hooked=true;
                 HudRenderCallback.EVENT.register((d,ticks) -> { d.draw(); frame(mc,ticks.getTickDelta(false)); });
                 // The HUD is off during the scene itself.
-                net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.END.register(ctx -> { if (PunchScene.cinema()) frame(mc,ctx.tickCounter().getTickDelta(false)); });
+                net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.END.register(ctx -> { if (PunchScene.cinema() && PunchScene.inked()==null) frame(mc,ctx.tickCounter().getTickDelta(false)); });
             }
+            Duel.watcher=() -> { drawn|=1<<(PunchScene.inked()==null ? 2 : PunchScene.inked().drawing()); frame(mc,mc.getRenderTickCounter().getTickDelta(false)); };
             String now=DemoServer.stage;
             if (!now.equals(stage)) {
                 stage=now;
@@ -42,7 +48,7 @@ public final class DemoClient implements ClientModInitializer {
                     mc.player.swingHand(net.minecraft.util.Hand.MAIN_HAND);
                 }
             }
-            if (QuarterPopup.fresh()) pops++;
+            if (HandLook.fresh() && !looking()) pops++;
             if (stage.equals("end") && clock-since>20) mc.scheduleStop();
         });
     }
@@ -53,9 +59,9 @@ public final class DemoClient implements ClientModInitializer {
             vanished=true;
             System.out.println("DEMO FAILED: the player vanishes in the middle of the scene");
         }
-        if (!stage.equals("coat") && !stage.equals("punch") || mc.world==null) return;
+        if (!stage.equals("coat") && !stage.equals("punch") && !looking() || mc.world==null) return;
         double t=clock-since+delta;
-        if (t-last<.45 || t>130) return;
+        if (t-last<(PunchScene.inked()!=null ? .2 : .45) || t>150) return;
         last=t;
         var folder=new File("shots");
         folder.mkdirs();

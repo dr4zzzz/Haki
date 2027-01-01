@@ -26,7 +26,9 @@ final class Trial {
     static final int SQUIRE=1, ALL=15;
     private static final AttachmentType<Integer> STEPS=AttachmentRegistry.create(
             Identifier.of("haki","advanced_steps"),b -> b.persistent(Codec.INT).copyOnDeath());
-    static final SoundEvent WIND=sound("squire_wind"), TOUCH=sound("squire_touch"), HIT=sound("squire_hit");
+    static final SoundEvent WIND=sound("punch_wind"), PUNCH=sound("punch");
+    /** One for each look at the hand. */
+    static final SoundEvent[] LOOK={sound("hand1"),sound("hand2"),sound("hand3"),sound("hand4")};
     private static SoundEvent sound(String name) { return SoundEvent.of(Identifier.of("haki",name)); }
 
     /** Starts the scene, or ends it early when there is no Squire (-1). */
@@ -37,7 +39,7 @@ final class Trial {
                 PacketCodecs.FLOAT,Scene::yaw,PacketCodecs.INTEGER,Scene::seed,Scene::new);
         public Id<Scene> getId() { return ID; }
     }
-    /** Shows the pop-up with this many steps done. */
+    /** The look at the hand, with this many steps done. */
     record Quarter(int done) implements CustomPayload {
         static final Id<Quarter> ID=new Id<>(Identifier.of("haki","quarter_v1"));
         static final PacketCodec<RegistryByteBuf,Quarter> CODEC=PacketCodec.tuple(
@@ -65,7 +67,7 @@ final class Trial {
     static void init() {
         Registry.register(Registries.ENTITY_TYPE,Identifier.of("haki","iron_squire"),Squire.TYPE);
         Registry.register(Registries.ITEM,Identifier.of("haki","iron_squire"),Squire.Place.ITEM);
-        for (var s : List.of(WIND,TOUCH,HIT)) Registry.register(Registries.SOUND_EVENT,s.getId(),s);
+        for (var s : List.of(WIND,PUNCH,LOOK[0],LOOK[1],LOOK[2],LOOK[3])) Registry.register(Registries.SOUND_EVENT,s.getId(),s);
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.COMBAT).register(entries -> entries.add(Squire.Place.ITEM));
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.INGREDIENTS).register(entries -> entries.add(Squire.Place.ITEM));
         PayloadTypeRegistry.playS2C().register(Scene.ID,Scene.CODEC);
@@ -84,6 +86,10 @@ final class Trial {
     static boolean busy(ServerPlayerEntity p) { return sessions.containsKey(p); }
     static int steps(ServerPlayerEntity p) { return p.getAttachedOrElse(STEPS,0) & ALL; }
     static void reset(ServerPlayerEntity p) { p.removeAttached(STEPS); }
+    /** Plays a look at the hand without earning anything. */
+    static void preview(ServerPlayerEntity p,int done) {
+        if (!busy(p) && ServerPlayNetworking.canSend(p,Quarter.ID)) ServerPlayNetworking.send(p,new Quarter(done));
+    }
 
     /** Saves a step. Returns the new total, or 0 if it was already done. */
     private static int earn(ServerPlayerEntity p,int step) {
@@ -134,7 +140,7 @@ final class Trial {
         if (p.squaredDistanceTo(s.at)>.01) p.requestTeleport(s.at.x,s.at.y,s.at.z);
         if (age==PunchPose.HIT) {
             s.squire.strike();
-            if (s.practice) s.show=1; // The Training Knot previews the pop-up and saves nothing.
+            if (s.practice) s.show=1; // The Training Knot previews the look and saves nothing.
             else {
                 s.show=earn(p,SQUIRE);
                 Willpower.setArm(p,0); // Everything goes into the Squire. Armament then switches off by itself.

@@ -208,9 +208,10 @@ public final class Dominion {
             }
         });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING
-                .register(client -> { TargetFrame.close(); InkFrame.close(); });
+                .register(client -> { TargetFrame.close(); Duel.close(); InkFrame.close(); });
         WorldRenderEvents.AFTER_ENTITIES.register(ctx -> {
             TargetFrame.capture(ctx);
+            Duel.capture(ctx);
             if ((events.isEmpty() && demo==null && marks.isEmpty() && contacts.isEmpty()) || ctx.matrixStack()==null || ctx.consumers()==null) return;
             var entry = ctx.matrixStack().peek();
             var camera = ctx.camera().getPos();

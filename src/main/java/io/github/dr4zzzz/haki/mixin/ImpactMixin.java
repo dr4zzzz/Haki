@@ -13,5 +13,6 @@ abstract class ImpactMixin {
     @Inject(method="renderWorld",at=@At("RETURN"))
     private void haki$outline(RenderTickCounter ticks,CallbackInfo ci) {
         TargetFrame.present();
+        io.github.dr4zzzz.haki.Duel.present();
     }
 }

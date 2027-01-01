@@ -24,6 +24,10 @@ final class InkFrame {
         uniform float reach;
         uniform float beat;
         uniform float seed;
+        // The punch: two bodies in one drawing. This is the puncher alone.
+        uniform float duel;
+        uniform sampler2D mine;
+        uniform sampler2D mineDepth;
         out vec4 colour;
         float solid(ivec2 p) {
             return step(0.1,texelFetch(scene,clamp(p,ivec2(0),textureSize(scene,0)-1),0).a);
@@ -69,8 +73,72 @@ final class InkFrame {
             }
             return best;
         }
+        // Brush noise that joins up with itself all the way round the fist. u runs 0..1 once round.
+        float ring(float u,float n,float s) {
+            float x=u*n,i=floor(x),f=x-i;
+            f=f*f*(3.0-2.0*f);
+            return mix(hash(mod(i,n)+s*311.0),hash(mod(i+1.0,n)+s*311.0),f);
+        }
+        float brush(float u,float from) {
+            float s=floor(from*40.0);
+            return .62*ring(u,25.0,s)+.28*ring(u,84.0,s+7.0)+.10*ring(u,249.0,s+13.0);
+        }
+        float fan(float u,float n,float y) {
+            vec2 q=vec2(u*n,y),i=floor(q),f=q-i;
+            f=f*f*(3.0-2.0*f);
+            float a=mod(i.x,n)+i.y*257.0,b=mod(i.x+1.0,n)+i.y*257.0;
+            return mix(mix(hash(a),hash(b),f.x),mix(hash(a+257.0),hash(b+257.0),f.x),f.y);
+        }
+        bool puncher(ivec2 p) {
+            p=clamp(p,ivec2(0),textureSize(mine,0)-1);
+            return texelFetch(mine,p,0).a>.1 && texelFetch(mineDepth,p,0).r<=texelFetch(depth,p,0).r+2e-6;
+        }
+        // One body black, the other white, both lit out of the fist. The second drawing swaps them.
+        float both(ivec2 p,vec2 hit,float pen,float size,float h,bool burnt) {
+            float l=length(hit)+1e-6,u=fract(atan(hit.y,hit.x)/6.2831853+1.0);
+            if(solid(p)<.5) {
+                if(l>2.4) return 0.0;
+                float limit=size*h*.46,d=gap(p,limit),e=step(d,pen*(.75+.85*ring(u,19.0,floor(seed*21.0))));
+                if(burnt && d<pen*.35) e=0.0;
+                float turn=grain(hit*1.5+seed*50.0);
+                float wave=size*h*(.15+.16*beat+.11*(grain(hit*2.3+seed*23.0)-.5));
+                float thick=size*h*.075*smoothstep(.42,.80,turn)*(1.0-.35*beat);
+                float dry=grain(vec2(d/(size*h)*64.0,turn*9.0)+seed*13.0);
+                if(d<limit && abs(d-wave)<thick && dry>.20+.25*beat) e=1.0;
+                return e;
+            }
+            bool me=puncher(p),white=me==burnt,fold=false,seam=false,rim=false,lit=false,dark=false;
+            float here=away(p),line=max(1.0,pen*.75);
+            for(int i=0;i<12;i++) {
+                float a=float(i)*.5235988;
+                vec2 o=vec2(cos(a),sin(a));
+                ivec2 q=ivec2(round(line*o));
+                float drop=here-away(p+q);
+                if(drop>.09 && away(p-q)-here<.5*drop) fold=true;
+                if(!me && (puncher(p+ivec2(round(pen*o))) || puncher(p+ivec2(round(pen*.5*o))))) seam=true;
+                if(me && !puncher(p+ivec2(round(max(1.0,pen*.5)*o)))) rim=true;
+            }
+            vec2 dir=-hit/l;
+            float b=brush(u,seed),c=brush(u,seed+.5);
+            float bite=size*h*(.03+.42*b*b),shade=size*h*(.015+.30*c*c);
+            for(int k=1;k<=16;k++) {
+                float s=float(k)/16.0;
+                if(away(p+ivec2(round(dir*bite*s)))>here+.09) lit=true;
+                if(away(p-ivec2(round(dir*shade*s)))>here+.09) dark=true;
+            }
+            float stroke=fan(u,85.0,l*2.4+seed*29.0),split=fan(u,249.0,l*3.1+seed*17.0);
+            bool core=l<.13+.10*(brush(u,seed+.25)-.3);
+            bool on;
+            if(white) on=(!(dark || fold || (stroke>=.81 && split>=.35)) || core) && !seam;
+            else {
+                on=(lit || fold || (stroke>=.79 && split>=.35 && !dark)) && !core;
+                if(!burnt && rim) on=true;
+            }
+            return on ? 1.0 : 0.0;
+        }
         void main() {
             ivec2 p=ivec2(gl_FragCoord.xy)-origin;
+            if (age < -8.0) { colour=vec4(texelFetch(scene,p,0).rgb,1.0); return; } // A kept drawing.
             // A negative age is a single pressure front during expansion.
             if (age < -3.0) {
                 vec2 uv=vec2(p)/vec2(textureSize(scene,0))-.5;
@@ -104,6 +172,7 @@ final class InkFrame {
             // Two drawings, as in animation: a dark body with torn light, then the
             // same body burnt out to white. The background is black in both.
             bool burnt=beat>=.5;
+            if(duel>.5) { colour=vec4(vec3(both(p,hit,pen,size,h,burnt)),1.0); return; }
             if(center<.5) {
                 // Beyond this nothing is drawn, so most of the screen stops here.
                 if(length(hit)>3.2) { colour=vec4(0.0,0.0,0.0,1.0); return; }
@@ -151,7 +220,8 @@ final class InkFrame {
             colour=vec4(vec3(edge),1.0);
         }
         """;
-    private static int program, vao, copy, width, height, ageLoc, originLoc, contactLoc, lightLoc, depthLoc, reachLoc, beatLoc, seedLoc;
+    private static int program, vao, copy, width, height, ageLoc, originLoc, contactLoc, lightLoc, depthLoc, reachLoc, beatLoc, seedLoc,
+            duelLoc, mineLoc, mineDepthLoc, kept;
     private static boolean failed;
 
     private static int compile(int type,String source) {
@@ -187,6 +257,9 @@ final class InkFrame {
         reachLoc=glGetUniformLocation(program,"reach");
         beatLoc=glGetUniformLocation(program,"beat");
         seedLoc=glGetUniformLocation(program,"seed");
+        duelLoc=glGetUniformLocation(program,"duel");
+        mineLoc=glGetUniformLocation(program,"mine");
+        mineDepthLoc=glGetUniformLocation(program,"mineDepth");
         originLoc=glGetUniformLocation(program,"origin");
         vao=glGenVertexArrays();
         copy=glGenTextures();
@@ -198,8 +271,27 @@ final class InkFrame {
      * Isolated victim colour and depth. The contact is in texture space, reach is the
      * half extent in screen heights and beat runs 0..1 over the frame.
      */
-    record Cutout(int colour,int depth,float x,float y,float reach,float beat,float seed,boolean above) {}
+    record Cutout(int colour,int depth,float x,float y,float reach,float beat,float seed,boolean above,int mine,int mineDepth) {}
     static boolean outline(Cutout cut) { return drawPass(ImpactOptions.detail?0:1,cut); }
+
+    /** The punch: both bodies, and the puncher alone. The finished drawing is kept for hold(). */
+    static boolean duel(Cutout cut) {
+        if (!drawPass(0,cut)) return false;
+        int[] view=new int[4];
+        glGetIntegerv(GL_VIEWPORT,view);
+        int tex=glGetInteger(GL_TEXTURE_BINDING_2D), read=glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
+        if (kept==0) kept=glGenTextures();
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING));
+        glBindTexture(GL_TEXTURE_2D,kept);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        glCopyTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,view[0],view[1],view[2],view[3],0);
+        glBindTexture(GL_TEXTURE_2D,tex);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,read);
+        return true;
+    }
+    /** Shows the last duel drawing again. */
+    static boolean hold() { return kept!=0 && drawPass(-9,new Cutout(kept,kept,0,0,0,0,0,false,0,0)); }
 
     private static boolean drawPass(float age,Cutout cut) {
         if (failed) return false;
@@ -222,11 +314,20 @@ final class InkFrame {
             int active=glGetInteger(GL_ACTIVE_TEXTURE);
             boolean depth=glIsEnabled(GL_DEPTH_TEST), blend=glIsEnabled(GL_BLEND), cull=glIsEnabled(GL_CULL_FACE);
             glActiveTexture(GL_TEXTURE0);
-            int tex=glGetInteger(GL_TEXTURE_BINDING_2D), second=0;
+            int tex=glGetInteger(GL_TEXTURE_BINDING_2D), second=0, third=0, fourth=0;
+            boolean pair=cut!=null && cut.mine!=0;
             if (cut!=null) {
                 glActiveTexture(GL_TEXTURE1);
                 second=glGetInteger(GL_TEXTURE_BINDING_2D);
                 glBindTexture(GL_TEXTURE_2D,cut.depth);
+                if (pair) {
+                    glActiveTexture(GL_TEXTURE2);
+                    third=glGetInteger(GL_TEXTURE_BINDING_2D);
+                    glBindTexture(GL_TEXTURE_2D,cut.mine);
+                    glActiveTexture(GL_TEXTURE3);
+                    fourth=glGetInteger(GL_TEXTURE_BINDING_2D);
+                    glBindTexture(GL_TEXTURE_2D,cut.mineDepth);
+                }
                 glActiveTexture(GL_TEXTURE0);
             }
             try {
@@ -248,6 +349,9 @@ final class InkFrame {
                 glUniform2i(originLoc,x,y);
                 glUniform1f(ageLoc,age);
                 glUniform1i(depthLoc,1);
+                glUniform1i(mineLoc,2);
+                glUniform1i(mineDepthLoc,3);
+                glUniform1f(duelLoc,pair ? 1 : 0);
                 if (cut!=null) {
                     glUniform2f(contactLoc,cut.x,cut.y);
                     // A blow from above lights the body from above.
@@ -268,6 +372,12 @@ final class InkFrame {
                 if (cut!=null) {
                     glActiveTexture(GL_TEXTURE1);
                     glBindTexture(GL_TEXTURE_2D,second);
+                    if (pair) {
+                        glActiveTexture(GL_TEXTURE2);
+                        glBindTexture(GL_TEXTURE_2D,third);
+                        glActiveTexture(GL_TEXTURE3);
+                        glBindTexture(GL_TEXTURE_2D,fourth);
+                    }
                     glActiveTexture(GL_TEXTURE0);
                 }
                 glBindTexture(GL_TEXTURE_2D,tex);
@@ -279,8 +389,9 @@ final class InkFrame {
 
     static void close() {
         if (copy!=0) glDeleteTextures(copy);
+        if (kept!=0) glDeleteTextures(kept);
         if (vao!=0) glDeleteVertexArrays(vao);
         if (program!=0) glDeleteProgram(program);
-        copy=vao=program=width=height=0;
+        copy=kept=vao=program=width=height=0;
     }
 }

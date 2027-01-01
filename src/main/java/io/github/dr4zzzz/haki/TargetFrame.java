@@ -42,7 +42,7 @@ public final class TargetFrame {
     }
 
     // Skip labels, leashes, glint and other layers that do not form an entity outline.
-    private static final VertexConsumer SKIP=new VertexConsumer() {
+    static final VertexConsumer SKIP=new VertexConsumer() {
         public VertexConsumer vertex(float x,float y,float z) { return this; }
         public VertexConsumer color(int r,int g,int b,int a) { return this; }
         public VertexConsumer texture(float u,float v) { return this; }
@@ -129,7 +129,7 @@ public final class TargetFrame {
         if (!show || !Ritual.flash || mask==null) return;
         show=false;
         if (InkFrame.outline(new InkFrame.Cutout(mask.getColorAttachment(),
-                mask.getDepthAttachment(),focusX,focusY,reach,beat,seed,above)) && accent) {
+                mask.getDepthAttachment(),focusX,focusY,reach,beat,seed,above,0,0)) && accent) {
             accent=false;
             if (ImpactOptions.volume==0) return;
             var rng=java.util.concurrent.ThreadLocalRandom.current();

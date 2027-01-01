@@ -36,6 +36,8 @@ The 128×80 burst lasts ten ticks. The first four cells expose about 22%, 53%, 7
 
 **Advanced Armament** gets the original red look back, lightning included. Do not edit, recolour or delete the red sheets in `textures/room/`. Their colours are `#100A19` core, `#330D20` dying branch, `#670E24` blade edge, `#96112D` rim, `#C61938` loudest edge, `#EC5649` hot accent and `#FFF3CC` glint.
 
+One exception before the unlock: the look at the hand after each of the four steps (`HandPose`). It shows some cells of the red lightning on a **bare** arm, further up each time.
+
 Hit effects (cuts, punches, criticals, guards) have not been redesigned for normal Armament yet. The user wants that later.
 
 ## Armament timing

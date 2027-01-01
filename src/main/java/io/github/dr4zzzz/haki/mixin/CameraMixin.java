@@ -26,6 +26,11 @@ abstract class CameraMixin {
             Camera cam=(Camera)(Object)this;
             setRotation(cam.getYaw()+shake*.33f,cam.getPitch()+shake);
         }
+        float kick=io.github.dr4zzzz.haki.HandLook.kick(delta);
+        if (kick!=0 && !third) {
+            Camera cam=(Camera)(Object)this;
+            setRotation(cam.getYaw()+kick*.6f,cam.getPitch()-kick);
+        }
         Camera self = (Camera)(Object)this;
         var punch = io.github.dr4zzzz.haki.PunchScene.view(focus,delta,self.getPos(),self.getYaw(),self.getPitch());
         if (punch != null) {

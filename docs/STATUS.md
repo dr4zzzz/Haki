@@ -95,10 +95,10 @@ Designed with the user in chat and approved there.
 - **Punch**: `PunchPose` holds all timing, poses and camera shots as plain numbers (`PunchCheck` tests them); `PunchScene` draws it. 69 ticks: pull out, wind-up, silent hold, haymaker, freeze, bass and shockwaves, aftermath, back to first person. The player cannot move or be hurt. Camera angle, distance, helm, ring break-up and pitch vary a little each time.
 - **Shockwaves**: the mace's `PressureRing` grid in black and muted purple, three in a row **out of the Squire's back**. The user wants stepped edges, no roundness, nothing 3D, no cubes breaking off and no lightning here. Rejected on the way: red lightning, a phantom fist, smoke, a fine-grained ring.
 - **Progress**: `Trial.STEPS` (attachment `haki:advanced_steps`), one bit per step, saved with the player and kept after death. Saved when the punch lands, which also empties the meter. It can be replayed at 100%, without a pop-up or progress. All four bits call `Willpower.setAdvanced`.
-- **Pop-up**: `QuarterPopup`, above the hotbar, same width, in the HUD's frame.
-- **Testing**: with the Training Knot the punch and the pop-up play every time and nothing is saved. `/haki reset` (operators) forgets the steps.
+- **Pop-up**: replaced in alpha.78 by a small bar inside the look at the hand.
+- **Testing**: with the Training Knot the punch and the look at the hand play every time and nothing is saved. `/haki reset` (operators) forgets the steps.
 - **Normal Armament is now black with muted dark purple and no lightning**: arm sheets `haki_normal_arm_ink.png` and `haki_normal_slim_ink.png`, whole skin pixels, same timing. The red look with lightning belongs to Advanced and is drawn only for players who have really earned it (`Willpower.mastered`), not for Training Knot carriers. Its art is untouched; see `HAKI_VFX.md`.
-- Sounds come from `tools/sfx/squire.py`.
+- Its generated sounds were replaced in alpha.78.
 
 ### Decided but not built
 - The other three steps are **suggestions the user has seen, not yet approved**: 2/4 take a Ravager's hit with Armament on and kill it before the meter runs out; 3/4 beat 10 hostile mobs on one full meter; 4/4 fall 10+ blocks and land a mace smash with full Haki on an enemy with 100+ health.
@@ -111,7 +111,19 @@ Designed with the user in chat and approved there.
 - Fixed: at a high field of view the player turned invisible in the middle of the scene. `PunchScene.hidden` now only acts at the very start and end.
 - The scene brings its own field of view (`LensMixin`), so it is framed the same for every setting.
 
+## alpha.78 (same branch): the overhand, the impact frame, the look at the hand, real sounds
+Every part was previewed in chat and approved by the user before it was built.
+- **Punch** (`PunchPose`): a leaping overhand right onto the collar, right under the helm. The user's rules: one solid Minecraft arm, **no visible elbow bend**; loaded like a punch (fist by the chin, other hand in guard), never swung out like a slap; the fist speeds up until it lands; nobody ever stands still after contact. Modern boxing references only. `PunchCheck` guards all of this.
+- **Squire**: goes with the fist. It spins on its post, is thrown over sideways, the iron foot lifts and slams down, and the helm whips round further than the body.
+- **Impact frame** (`Duel`, and the `duel` branch of `InkFrame`): 75 ms, two drawings. Black puncher against a white Squire, lit out of the fist, then swapped. The scene stands still underneath (`PunchScene.time`), so each drawing is made once and then shown again. Black background in both, no speed lines or spikes outside. It follows the "Frames off" option; with frames off the scene simply runs through.
+- **No dimming** anywhere in the scene. It read as flicker. Do not bring it back.
+- **Look at the hand** (`HandPose` for the numbers, `HandLook` draws it): replaces the pop-up. In first person, straight after the scene. The arm is **bare**, because the punch spent everything. Steps 1 to 3: the red of Advanced tries to catch, gets further each time and dies. Step 4: it dies like step 3, one silent beat, then red and coat take the whole arm. It uses the original red sheets, untouched, and shows only some of their cells. This is the **only** red allowed before the unlock. Attacking or using an item ends it early.
+- **Bar**: four small quarters above the hotbar during the look, no panel and no text. The newest one fills as the red peaks.
+- **Commands** (operators): `/haki look 1` to `/haki look 4` plays any of the four looks and earns nothing.
+- **Sounds**: generated tones sounded like a cartoon to the user, so everything is now layered from CC0 recordings by `tools/sfx/punch.py`; sources in `tools/sfx/SOURCES.md`. The user picked each one: "Movie haymaker" and "Cannon" combined for the punch, "Heavy current" for the red, "Something waking up" for the unlock, "Pressure" for the wind-up. **Do not go back to generated sounds, and let the user hear options before building new ones.** One file holds a whole scene, so its parts cannot drift apart. They are never repitched.
+
 ## Still to check in game
+- alpha.78: loudness of the punch and the hand against other game sounds, left-handed players, slim skins with sleeves, a second player watching, the impact frame on slower graphics cards, and tight spaces.
 - alpha.76: how the punch feels at full speed, its loudness, left-handed players, a second player watching, and the scene in tight spaces.
 - alpha.74: meter dropping once per hit, and a throw surviving hits while charging.
 - alpha.72: the crown filling smoothly, emptying after a cast, and staying grey while locked.

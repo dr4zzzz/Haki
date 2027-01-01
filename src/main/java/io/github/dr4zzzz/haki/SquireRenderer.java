@@ -21,24 +21,36 @@ final class SquireRenderer extends EntityRenderer<Squire> {
         var scene=PunchScene.of(s);
         float face=MathHelper.lerpAngleDegrees(delta,s.prevYaw,s.getYaw());
         // After the punch the helm stays slightly crooked.
-        double lean=0,sway=0,lift=0,tip=0,turn=s.struck() ? 12 : 0,tilt=s.struck() ? -3 : 0;
+        double lean=0,sway=0,spin=0,foot=0,lift=0,tip=0,turn=s.struck() ? -12 : 0,tilt=s.struck() ? -3 : 0;
         if (scene!=null) {
             double t=scene.time(delta), b=t-PunchPose.BOOM;
             face=MathHelper.lerpAngleDegrees((float)PunchPose.ease(t/PunchPose.WIND),scene.squireYaw,scene.yaw+180);
             lean=PunchPose.lean(t);
             if (!scene.struck) turn=tilt=0;
             if (t>=PunchPose.WIND && t<PunchPose.HOLD) sway=.5*Math.sin(t*5.1)*PunchPose.ease((t-PunchPose.WIND)/15);
+            // It goes with the fist: thrown over and spun round on its post, the iron foot off the ground.
+            double hand=scene.mirror ? -1 : 1;
+            if (t>=PunchPose.HIT) sway=hand*PunchPose.sway(t);
+            spin=hand*PunchPose.turn(t);
+            foot=PunchPose.tip(t);
             if (b>=0) {
                 double back=PunchPose.ease((t-PunchPose.SETTLE)/9);
-                lift=b<5 ? Math.min(3.6,b*1.2) : Math.max(0,3.6-(b-5)*.9);
-                tip=-3*Math.min(b,4)*(1-back);
-                turn=MathHelper.lerp(back,MathHelper.lerp(Math.min(1,b/6),turn,30*scene.helm),12);
+                lift=b<4 ? Math.min(4.5,b*1.6) : Math.max(0,4.5-(b-4)*.9);
+                tip=-4*Math.min(b,4)*(1-back);
+                // The helm whips round further than the body and comes back last.
+                double whip=-11*hand*scene.helm*Math.min(b,4)*(b<5 ? 1 : Math.max(.35,1-(b-5)*.08));
+                turn=MathHelper.lerp(back,whip,-12);
                 tilt=MathHelper.lerp(Math.min(1,b/6),tilt,-3);
             }
         }
         m.push();
         m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-face));
         var out=buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(TEXTURE));
+        if (foot>0) {
+            m.translate(0,0,-.5f);
+            m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((float)-foot));
+            m.translate(0,0,.5f);
+        }
         group(SquireShape.BASE,m,out,light);
         m.translate(0,3/16f,0);
         float w=s.knockAge+delta;
@@ -50,6 +62,7 @@ final class SquireRenderer extends EntityRenderer<Squire> {
         }
         m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((float)-lean));
         m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees((float)sway));
+        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees((float)spin));
         m.translate(0,-3/16f,0);
         group(SquireShape.BODY,m,out,light);
         group(SquireShape.HEAD,m,out,light);

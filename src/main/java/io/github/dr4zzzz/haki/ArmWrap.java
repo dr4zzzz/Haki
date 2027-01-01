@@ -36,9 +36,27 @@ final class ArmWrap {
         matrices.pop();
     }
 
+    /** The red of Advanced Armament on its own, or on top of its coat. Used for the look at the hand. */
+    static void red(ModelPart pose,boolean left,boolean slim,boolean sleeve,MatrixStack matrices,
+                    VertexConsumerProvider buffers,int light,HandPose.Red red) {
+        matrices.push();
+        pose.rotate(matrices);
+        matrices.scale(1/16f,1/16f,1/16f);
+        var entry=matrices.peek();
+        // The last cell of the climb has holes for its own lightning. A finished coat has none.
+        if (red.coat()>=0) wrap(entry,buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(slim?SLIM:ARM)),
+                left,slim,sleeve,red.coat()>=23 ? 31 : red.coat(),light);
+        var layer=RenderLayer.getEntityCutoutNoCull(HakiPalette.texture(slim?THIN:ARC));
+        for (int cell : red.cells()) wrap(entry,buffers.getBuffer(layer),left,slim,sleeve,cell,LightmapTextureManager.MAX_LIGHT_COORDINATE);
+        for (int cell : red.loose()) wrap(entry,buffers.getBuffer(layer),left,slim,sleeve,cell,LightmapTextureManager.MAX_LIGHT_COORDINATE,red.pad());
+        matrices.pop();
+    }
+
     private static void wrap(MatrixStack.Entry m,VertexConsumer out,boolean left,boolean slim,
-                             boolean sleeve,int frame,int light) {
-        float sign=left?-1:1, pad=sleeve?.265f:.016f;
+                             boolean sleeve,int frame,int light) { wrap(m,out,left,slim,sleeve,frame,light,0); }
+    private static void wrap(MatrixStack.Entry m,VertexConsumer out,boolean left,boolean slim,
+                             boolean sleeve,int frame,int light,float off) {
+        float sign=left?-1:1, pad=(sleeve?.265f:.016f)+off;
         float x0=sign*((slim?-2:-3)-pad), x1=sign*(1+pad);
         float y0=-2-pad, y1=10+pad, z=2+pad;
         int w=slim?12:16, row=frame*64;

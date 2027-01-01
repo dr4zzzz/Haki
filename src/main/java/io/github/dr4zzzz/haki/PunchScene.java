@@ -30,9 +30,8 @@ public final class PunchScene {
     final Vec3d feet, base, forward, right;
     final double distance;
     /** Small differences between two plays of the same scene. */
-    final double orbit, far, helm;
+    final double orbit, far, helm, ink;
     final int peel;
-    final float pitch;
     private final float viewYaw, viewPitch;
 
     private PunchScene(AbstractClientPlayerEntity p,Squire s,float yaw,int seed) {
@@ -55,7 +54,7 @@ public final class PunchScene {
         far=.95+random.nextDouble()*.12;
         helm=.8+random.nextDouble()*.5;
         peel=random.nextInt(32);
-        pitch=.94f+random.nextFloat()*.10f;
+        ink=random.nextDouble();
     }
 
     static void init() {
@@ -80,13 +79,7 @@ public final class PunchScene {
         WorldRenderEvents.AFTER_ENTITIES.register(ctx -> {
             for (var s : playing.values()) s.draw(ctx);
         });
-        WorldRenderEvents.END.register(ctx -> {
-            var s=local();
-            if (s==null) return;
-            float dim=s.dim(s.time(ctx.tickCounter().getTickDelta(false)));
-            if (dim>0) InkFrame.shade(dim);
-        });
-        QuarterPopup.init();
+        HandLook.init();
     }
 
     private static PunchScene local() {
@@ -108,7 +101,22 @@ public final class PunchScene {
         for (var scene : playing.values()) if (scene.squire==s.getId()) return scene;
         return null;
     }
-    double time(float delta) { return clock-start+delta; }
+    /** The moment to draw. It stands still under each drawing of the impact frame, for the one player who sees it. */
+    double time(float delta) {
+        double t=clock-start+delta;
+        return inking(t) ? PunchPose.HIT+(t<PunchPose.HIT+PunchPose.INK/2 ? .01 : .6) : t;
+    }
+    private boolean inking(double t) {
+        var p=MinecraftClient.getInstance().player;
+        return t>=PunchPose.HIT && t<PunchPose.HIT+PunchPose.INK && Duel.works() && p!=null && p.getId()==user;
+    }
+    /** The local scene while its impact frame should be on screen. */
+    static PunchScene inked() {
+        var s=local();
+        return s!=null && s.inking(clock-s.start+delta()) ? s : null;
+    }
+    int drawing() { return clock-start+delta()<PunchPose.HIT+PunchPose.INK/2 ? 0 : 1; }
+    Vec3d knuckles() { return place(PunchPose.fist(PunchPose.at(time(delta()),distance))); }
     private static float delta() { return MinecraftClient.getInstance().getRenderTickCounter().getTickDelta(false); }
 
     private static void face(AbstractClientPlayerEntity p,float yaw,boolean own) {
@@ -138,10 +146,9 @@ public final class PunchScene {
             p.prevPitch=look;
         }
         var floor=mc.world.getBlockState(BlockPos.ofFloored(base.add(0,-.2,0)));
-        if (t==PunchPose.WIND) sound(mc,Trial.WIND,.95f,pitch);
-        if (t==PunchPose.HIT) sound(mc,Trial.TOUCH,.9f,pitch);
-        if (t==PunchPose.BOOM) sound(mc,Trial.HIT,1.7f,pitch);
-        if (t==PunchPose.BOOM+9) sound(mc,SoundEvents.BLOCK_LADDER_STEP,.55f,.55f);
+        // One recording holds everything from the whoosh to the iron foot, so its parts can never drift apart.
+        if (t==PunchPose.WIND) sound(mc,p,Trial.WIND);
+        if (t==PunchPose.SWING) sound(mc,p,Trial.PUNCH);
         if (t>=PunchPose.WIND && t<PunchPose.HOLD && !floor.isAir()) {
             // Loose ground starts to lift around the feet.
             double u=PunchPose.ease((t-PunchPose.WIND)/15.0);
@@ -164,8 +171,17 @@ public final class PunchScene {
         }
         return false;
     }
-    private void sound(MinecraftClient mc,SoundEvent event,float volume,float pitch) {
-        mc.world.playSound(base.x,base.y+1.1,base.z,event,SoundCategory.PLAYERS,volume,pitch,false);
+    private void sound(MinecraftClient mc,Entity p,SoundEvent event) {
+        if (p==mc.player) close(event,1);
+        else mc.world.playSound(base.x,base.y+1.1,base.z,event,SoundCategory.PLAYERS,2,1,false);
+    }
+    /** At full strength wherever the camera is. Never repitched, so it stays on the picture. */
+    static net.minecraft.client.sound.SoundInstance close(SoundEvent event,float volume) {
+        var sound=new net.minecraft.client.sound.PositionedSoundInstance(event.getId(),SoundCategory.PLAYERS,volume,1,
+                net.minecraft.client.sound.SoundInstance.createRandom(),false,0,
+                net.minecraft.client.sound.SoundInstance.AttenuationType.NONE,0,0,0,true);
+        MinecraftClient.getInstance().getSoundManager().play(sound);
+        return sound;
     }
     private static double rand(double a,double b) { return a+Math.random()*(b-a); }
     private static Vec3d spread(double s) { return new Vec3d(rand(-s,s),rand(-s*.4,s),rand(-s,s)); }
@@ -222,10 +238,6 @@ public final class PunchScene {
         var s=playing.get(e.getId());
         return s==null ? PunchPose.NORMAL : PunchPose.cell(s.time(delta()));
     }
-    private float dim(double t) {
-        double hold=PunchPose.ease((t-PunchPose.HOLD)/2)*(t<PunchPose.SWING ? 1 : 0);
-        return (float)(t>=PunchPose.HIT && t<PunchPose.BOOM ? .34 : .26*hold);
-    }
 
     // ---- player model
 
@@ -244,8 +256,8 @@ public final class PunchScene {
         set(m.body,PunchPose.upper(p,mirror,0,0,0,0,0));
         set(m.head,PunchPose.upper(p,mirror,0,0,0,p.head(),p.nod()));
         m.hat.copyTransform(m.head);
-        set(mirror ? m.leftArm : m.rightArm,PunchPose.upper(p,mirror,mirror ? 5 : -5,2,0,p.armYaw(),p.arm()));
-        set(mirror ? m.rightArm : m.leftArm,PunchPose.upper(p,mirror,mirror ? -5 : 5,2,0,p.offYaw(),p.off()));
+        set(mirror ? m.leftArm : m.rightArm,PunchPose.limb(p,-1,mirror));
+        set(mirror ? m.rightArm : m.leftArm,PunchPose.limb(p,1,mirror));
         float stride=(float)Math.toRadians(p.legs());
         leg(m.rightLeg,-1.9f,mirror ? -stride : stride);
         leg(m.leftLeg,1.9f,mirror ? stride : -stride);
