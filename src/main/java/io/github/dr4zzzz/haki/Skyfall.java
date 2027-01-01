@@ -57,6 +57,10 @@ public final class Skyfall {
     static SoundEvent breach,crush,rebound,cast,recall,catchGrip;
     static final SoundEvent[] swings=new SoundEvent[8];
     static boolean busy(ServerPlayerEntity p){return casts.containsKey(p);}
+    static boolean charging(ServerPlayerEntity p){
+        Cast c=casts.get(p);
+        return c!=null && c.phase<=THROW;
+    }
     // Set by the client, which has no cast of its own to consult.
     static java.util.function.BiPredicate<PlayerEntity,ItemStack> clientLock=(p,s)->false;
     /** True for the thrown stack from launch until the catch has finished. */
@@ -201,7 +205,7 @@ public final class Skyfall {
                     && p.getMainHandStack().isOf(Items.MACE) && !p.isUsingItem()
                     && !Conqueror.busy(p)){
                 String refusal=!Willpower.advanced(p) ? "haki.mace_locked" : !Armament.active(p) ? "haki.mace_armament"
-                        : !KnotItem.training(p) && Willpower.arm(p)<Balance.MACE_TAP ? "haki.mace_cost" : null;
+                        : !KnotItem.training(p) && Willpower.arm(p)<Balance.MACE_MIN ? "haki.mace_cost" : null;
                 if(refusal!=null){
                     p.sendMessage(net.minecraft.text.Text.translatable(refusal),true);
                     return;
@@ -230,7 +234,7 @@ public final class Skyfall {
         LivingEntity target;
         Vec3d at,start,anchor;
         int release,riseTicks;
-        double power; // What the Armament reserve paid for, never more than the charge.
+        double power;
         Cast(ServerPlayerEntity p){
             this.p=p; world=(ServerWorld)p.getWorld(); weapon=p.getMainHandStack();
             start=at=anchor=grip(p);
@@ -241,19 +245,13 @@ public final class Skyfall {
                     && (!(e instanceof ServerPlayerEntity) || p.getServer().isPvpEnabled());
         }
         void enter(int next){phase=next; tick=0; start=at;}
-        boolean pay(){
+        /** Hits taken while charging may leave less than the price. The throw then takes the rest. */
+        void pay(){
             power=MaceSpin.power(release);
-            if(KnotItem.training(p)) return true;
+            if(KnotItem.training(p)) return;
             int reserve=Willpower.arm(p);
-            double most=Balance.affordable(reserve);
-            if(most<0){
-                p.sendMessage(net.minecraft.text.Text.translatable("haki.mace_cost"),true);
-                return false;
-            }
-            power=Math.min(power,most);
-            Willpower.setArm(p,reserve-Balance.maceCost(power));
+            Willpower.setArm(p,reserve-Math.min(reserve,Balance.maceCost(power)));
             Willpower.sync(p,false);
-            return true;
         }
         /** Face the throw to stop the first hit. Look up at the falling mace to stop the second. */
         boolean parried(boolean slam){
@@ -340,7 +338,8 @@ public final class Skyfall {
                     if(tick>=MaceSpin.duration(release)){
                         at=releasePoint(p);
                         anchor=target.getPos();
-                        if(!clear(p,p.getEyePos(),at) || !pay()) return false;
+                        if(!clear(p,p.getEyePos(),at)) return false;
+                        pay();
                         enter(DIRECT);
                     }
                 }

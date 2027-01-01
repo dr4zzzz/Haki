@@ -6,7 +6,7 @@
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
-- Version `0.1.0-alpha.73-knot`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
+- Version `0.1.0-alpha.74-armament-meter`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
 - https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-69-balance
 
 ## Momentum throw: implemented in alpha.64
@@ -78,7 +78,14 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 ## alpha.73 (same branch): animated knot marks Advanced Armament
 - User decision: the HUD knot (`knot_flow.png`) animates all the time once Advanced Armament is unlocked and never before. Full meters no longer trigger it. This replaces the alpha.71 mace badge, which is removed.
 
+## alpha.74 (same branch): Armament is a hit meter, not a countdown
+- User decision, replacing every "seconds of Armament" rule above. Time never drains it. Landing a melee hit costs 3% and so does being hurt by an attacker (each at most once per tick, so a sweep is one hit). Arrows you fire, falls, fire, thorns and fully blocked hits are free. No start cost; the 1 s toggle wait stays.
+- Throws: 25% needed to start charging (user's number), nothing drains while charging, 10% for a tap to 25% at full charge, paid at launch. Hits taken while charging still cost 3% but never cancel it; if less than the price is left, the throw takes the rest at full power.
+- HUD plate shows percent. Saved meters keep their proportion.
+- CI now puts the newest JAR on the `builds` branch (one commit, overwritten each time), so it can be sent to the user in chat. **Always send the JAR in chat**, not only a GitHub link.
+
 ## Still to check in game
+- alpha.74: meter dropping once per hit, and a throw surviving hits while charging.
 - alpha.72: the crown filling smoothly, emptying after a cast, and staying grey while locked.
 - alpha.70: throw refused with Armament off, cancelled when it runs out mid-charge, and damage against Protection IV.
 - alpha.69: everything above; none of it has been played. Especially shield timing and offhand use.
@@ -93,4 +100,4 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User tests the alpha.73 JAR, then decides how Advanced Armament is earned.
+User tests the alpha.74 JAR, then decides how Advanced Armament is earned.

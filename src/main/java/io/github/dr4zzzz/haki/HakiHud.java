@@ -27,8 +27,9 @@ final class HakiHud {
     private static boolean shown=true,practice,king,advanced;
     private static KeyBinding toggle;
     static boolean low(net.minecraft.entity.Entity player) {
-        return player==MinecraftClient.getInstance().player && !practice && armTicks<15*Willpower.UNIT;
+        return player==MinecraftClient.getInstance().player && !practice && armTicks<Balance.ARM_LOW;
     }
+    static boolean affordsThrow() { return practice || armTicks>=Balance.MACE_MIN; }
     static boolean advanced() { return advanced || practice; }
     static boolean unlocked() { return charge>=0 || practice; }
 
@@ -61,7 +62,6 @@ final class HakiHud {
                 else shown=!shown;
             }
             if (recovery>0) recovery--;
-            if (!practice && Coating.active(p) && armTicks>0) armTicks--;
             flowTick=advanced() ? (flowTick+1)%42 : -1;
             if (!KnotView.closing(p)) {
                 fill=advance(fill,practice ? Haki.MAX : Math.max(0,charge));
@@ -128,8 +128,7 @@ final class HakiHud {
             d.fill(18,5,21,6,0xff082520);
         }
         double power=SkyView.charging(); // Training shows the cost without paying it.
-        if (power>=0 && !practice) power=Math.min(power,Math.max(0,Balance.affordable(armTicks)));
-        int cost=power<0 ? 0 : Balance.maceCost(power);
+        int cost=power<0 ? 0 : practice ? Balance.maceCost(power) : Math.min(armTicks,Balance.maceCost(power));
         float beat=(float)(0.5-0.5*Math.cos(((p.age%20)+dt)*Math.PI/10));
         if (cost>0) {
             // The slice of the meter that this throw will use, in the colours of the ready gems.
@@ -137,7 +136,7 @@ final class HakiHud {
             for (int y=Math.max(4,top);y<Math.min(22,top+slice);y++)
                 d.fill(29,y,31,y+1,((int)(120+135*beat)<<24)|(y==Math.max(4,top) ? 0xffb47f : 0xff2330));
         }
-        plaque(d,14,cost>0 ? "-"+MathHelper.ceil(cost/20f)+"s" : practice ? Balance.ARM_SECONDS+"s" : MathHelper.ceil(armTicks/20f)+"s",
+        plaque(d,14,(cost>0 ? "-"+Balance.percent(cost) : practice ? "100" : Balance.percent(armTicks))+"%",
                 cost>0 ? HOT : PALE);
         plaque(d,81,!crowned ? "---" : practice ? "100%" : recovery>0 ? MathHelper.ceil(recovery/20f)+"s" : Math.max(0,charge)+"%",
                 crowned && !practice && recovery>0 ? HOT : PALE);

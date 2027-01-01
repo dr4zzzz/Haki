@@ -33,7 +33,7 @@
   "haki.king_awake": "Conqueror’s Haki has awakened. Fight to fill its meter.",
   "haki.king_waiting": "A king’s will stirs in you. Awaken Haki with a Willpower Knot to use it.",
   "haki.no_target": "No enemies in range. Your charge was kept.",
-  "haki.mace_cost": "Throwing the mace needs at least 5 seconds of Armament",
+  "haki.mace_cost": "Charging a throw needs 25%% Armament",
   "death.attack.haki.mace": "%1$s was crushed by %2$s’s thrown mace",
   "death.attack.haki.mace.item": "%1$s was crushed by %2$s using %3$s",
   "haki.mace_locked": "Throwing the mace needs Advanced Armament",

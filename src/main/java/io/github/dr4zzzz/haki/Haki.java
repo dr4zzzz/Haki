@@ -122,7 +122,7 @@ public final class Haki implements ModInitializer {
             return;
         }
         int reserve=Willpower.arm(player), before=Willpower.get(player);
-        int seconds=!Armament.active(player) && reserve<Willpower.CAP ? in.armTicks(dealt,tick) : 0;
+        int seconds=!Armament.active(player) && reserve<Willpower.CAP ? in.armament(dealt,tick) : 0;
         int points=Willpower.king(player) && before<MAX ? in.points(dealt,tick) : 0;
         if (seconds>0) Willpower.setArm(player,reserve+seconds);
         int after=Math.min(MAX,before+points);

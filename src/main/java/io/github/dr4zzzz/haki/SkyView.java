@@ -143,8 +143,10 @@ public final class SkyView {
         ItemStack other=p.getOffHandStack();
         if(!other.isEmpty() && (p.isSneaking() || other.getItem() instanceof BlockItem
                 && mc.crosshairTarget!=null && mc.crosshairTarget.getType()==net.minecraft.util.hit.HitResult.Type.BLOCK)) return false;
-        if(!Coating.active(p)){
-            if(other.isEmpty()) p.sendMessage(net.minecraft.text.Text.translatable("haki.mace_armament"),true);
+        // A throw already under way keeps the click, whatever the meter says.
+        if(!busy() && (!Coating.active(p) || !HakiHud.affordsThrow())){
+            if(other.isEmpty()) p.sendMessage(net.minecraft.text.Text.translatable(
+                    Coating.active(p)?"haki.mace_cost":"haki.mace_armament"),true);
             return false;
         }
         if(scene!=mc.world){reset();scene=mc.world;}

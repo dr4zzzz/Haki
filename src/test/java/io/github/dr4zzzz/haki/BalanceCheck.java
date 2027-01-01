@@ -17,24 +17,27 @@ public final class BalanceCheck {
         check(points==100,"1 HP hits, got "+points);
         in=new Balance.Intake();
         int ticks=0;
-        for (int i=0;i<12;i++) ticks+=in.armTicks(20,i*200);
-        check(ticks==1200,"12 zombies = 60 s, got "+ticks);
+        for (int i=0;i<12;i++) ticks+=in.armament(20,i*200);
+        check(ticks==1200,"12 zombies fill Armament, got "+ticks);
         // One enormous hit, then an endless farm.
         in=new Balance.Intake();
         check(in.points(1e6,0)==10,"burst of points");
-        check(in.armTicks(1e6,0)==100,"burst of Armament");
+        check(in.armament(1e6,0)==100,"burst of Armament");
         points=10; ticks=100;
         int t=0;
-        while (ticks<1200) { t++; ticks+=in.armTicks(1e6,t); points+=in.points(1e6,t); }
+        while (ticks<1200) { t++; ticks+=in.armament(1e6,t); points+=in.points(1e6,t); }
         check(t==1100,"fastest Armament fill is 55 s, got "+t);
         check(points>=119 && points<=121,"2 points a second, got "+points);
 
-        check(Balance.maceCost(0)==100 && Balance.maceCost(1)==300,"mace cost");
-        check(Balance.ARM_SECONDS*20/Balance.maceCost(1)==4,"four full throws");
-        check(Balance.affordable(99)<0 && Balance.affordable(100)==0 && Balance.affordable(300)==1
-                && Balance.affordable(1200)==1,"affordable power");
-        for (int arm=100;arm<=1200;arm++)
-            check(Balance.maceCost(Balance.affordable(arm))<=arm,"never overdrawn");
+        check(Balance.percent(Balance.maceCost(0))==10 && Balance.percent(Balance.maceCost(1))==25,"mace cost");
+        check(Balance.ARM_CAP/Balance.maceCost(1)==4,"four full throws");
+        for (int i=0;i<=200;i++) check(Balance.maceCost(i/200.0)<=Balance.MACE_MIN,"starting covers any charge");
+        int arm=Balance.ARM_CAP, hits=0;
+        while (arm>0) { arm=Balance.afterHit(arm,false); hits++; }
+        check(hits==34,"hits per meter, got "+hits);
+        check(Balance.percent(Balance.ARM_CAP-12*Balance.ARM_HIT)==64,"12 hits leave 64%");
+        check(Balance.afterHit(5,true)==1 && Balance.afterHit(5,false)==0,"hits never cancel a charge");
+        check(Balance.percent(0)==0 && Balance.percent(1)==1 && Balance.percent(Balance.ARM_CAP)==100,"HUD percent");
 
         float previous=0;
         for (int i=0;i<=200;i++) {
@@ -52,6 +55,5 @@ public final class BalanceCheck {
         check(near(Balance.maceSlam(0,5,0,false)-Balance.maceSlam(0,0,0,false),2.5),"tap enchantments");
 
         check(near(Balance.strike(8,3),22.5) && near(Balance.strike(6,0),13.5),"Conqueror's strike");
-        check(Balance.ARM_START<Balance.ARM_SECONDS*20,"Armament can start");
     }
 }

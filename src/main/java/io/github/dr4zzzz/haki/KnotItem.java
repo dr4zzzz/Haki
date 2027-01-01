@@ -61,13 +61,12 @@ final class KnotItem extends Item {
             return;
         }
         if (Conqueror.locked(p)) return;
-        if (!free && Willpower.arm(p)<=Balance.ARM_START) {
+        if (!free && Willpower.arm(p)<=0) {
             p.sendMessage(Text.translatable(Willpower.unlocked(p) ? "haki.no_power" : "haki.locked"),true);
             return;
         }
         p.getWorld().playSound(null,p.getBlockPos(),SoundEvents.ENTITY_WARDEN_SONIC_BOOM,
                 SoundCategory.PLAYERS,0.45f,1.5f);
-        if (!free) Willpower.setArm(p,Willpower.arm(p)-Balance.ARM_START);
         Armament.start(p);
     }
 }

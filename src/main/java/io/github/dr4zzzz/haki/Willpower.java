@@ -16,8 +16,7 @@ final class Willpower {
     private static final AttachmentType<Integer> METER=AttachmentRegistry.create(
             Identifier.of("haki","awakened"),b -> b.persistent(Codec.intRange(0,Haki.MAX)).copyOnDeath());
 
-    // Store ticks so rapidly toggling never grants a free second.
-    static final int UNIT=20, CAP=Balance.ARM_SECONDS*UNIT;
+    static final int CAP=Balance.ARM_CAP;
     private static final AttachmentType<Integer> ARM=AttachmentRegistry.create(
             Identifier.of("haki","armament_ticks"),b -> b.persistent(Codec.INT).copyOnDeath());
     // Absent on players who awakened before alpha.69. They keep Conqueror's.
