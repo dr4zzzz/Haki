@@ -55,7 +55,14 @@ final class InkFrame {
         }
         // Pixels to the nearest part of the body, up to a limit.
         float gap(ivec2 p,float limit) {
-            float best=limit;
+            // A few wide rings first. Most of the screen is empty and stops here; elsewhere a hit
+            // shortens every search below. The rings are closer together than an arm is wide.
+            float best=0.0;
+            for(int r=1;r<=3 && best==0.0;r++) for(int i=0;i<20;i++) {
+                float a=(float(i)+.5*float(r))*.3141593;
+                if(solid(p+ivec2(round(vec2(cos(a),sin(a))*limit*float(r)/3.0)))>.5) { best=limit*float(r)/3.0; break; }
+            }
+            if(best==0.0) return limit;
             for(int i=0;i<36;i++) {
                 float a=float(i)*.1745329;
                 vec2 o=vec2(cos(a),sin(a));

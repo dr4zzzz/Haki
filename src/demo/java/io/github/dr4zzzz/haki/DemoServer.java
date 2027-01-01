@@ -91,6 +91,9 @@ public final class DemoServer implements ModInitializer {
             check(p.getHealth()==health,"the puncher cannot be hurt");
             check(Trial.steps(p)==0 && Willpower.arm(p)==Willpower.CAP,"nothing is spent before it lands");
         }
+        // No graphics card here: give the two impact drawings time to reach the screen.
+        if (t==PunchPose.HIT-1) run(s,"tick rate 1");
+        if (t==PunchPose.HIT+2) run(s,"tick rate 5");
         if (t==PunchPose.HIT+5) {
             check(Trial.steps(p)==Trial.SQUIRE,"the step is saved");
             check(Willpower.arm(p)==0 && !Armament.active(p),"the meter is empty and Armament is off");
