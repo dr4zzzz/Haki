@@ -1,4 +1,5 @@
 {
+  "swing": {"sounds":[{"name":"haki:swing0","preload":true},{"name":"haki:swing1","preload":true}]},
   "recall": {"sounds":["haki:recall"]},
   "catch_grip": {"sounds":["haki:catch_grip"]},
   "cast": {"sounds":["haki:cast"]},

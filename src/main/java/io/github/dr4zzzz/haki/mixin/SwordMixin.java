@@ -28,7 +28,7 @@ abstract class SwordMixin {
                 && (KnotView.playing(entity) || SkyView.absent(entity,left?net.minecraft.util.Arm.LEFT:net.minecraft.util.Arm.RIGHT,stack))){
             ci.cancel();return;
         }
-        SkyView.third(entity,stack,mode,left,matrices,buffers);
+        if(SkyView.third(entity,stack,mode,left,matrices,buffers,light)){ci.cancel();return;}
         if (!Coating.active(entity) || !stack.isIn(ItemTags.SWORDS)) return;
         var client = MinecraftClient.getInstance();
         var items = client.getItemRenderer();
