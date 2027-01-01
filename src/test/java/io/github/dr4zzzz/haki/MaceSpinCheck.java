@@ -58,12 +58,7 @@ public final class MaceSpinCheck {
         int bright=0;
         for(int t=0;t<=1200;t++) if(MaceSpin.burst(true,0,t)) bright++;
         check(bright==MaceSpin.BURST,"single full burst");
-        for(int hand:new int[]{-1,1}){
-            double yaw=Math.toRadians(MaceSpin.wristYaw(hand));
-            // Signed normal toward the eye determines projected rotation.
-            double view=-hand*.535*Math.sin(yaw)+1.2*Math.cos(yaw);
-            check(view<-.18 && view>-.57,"clockwise, edge-on orbit");
-        }
+        MaceRigCheck.run();
         for(int fps:new int[]{24,30,60,144,240}){
             int prior=-1,hits=0;
             for(int frame=0;frame<=fps*14;frame++){

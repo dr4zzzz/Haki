@@ -20,6 +20,12 @@
 - Reason: phase at release made some full-charge throws as slow as, or slower than, taps.
 - `MaceSpinCheck` passes on the changed code (also run by the GitHub build). Damage, cooldown, networking and assets are unchanged.
 
+## alpha.66 (same branch): first-person mace rig
+- `MaceRig` now gives hand, forearm and mace angle from one function of time, for raise, spin, throw, follow-through and catch. `SkyView.hand` only draws it.
+- Fixed: the mace plane was yawed right while the forearm pointed left; and `renderArm` inherited the third-person yaw, roll and pivot, pulling the fist off the handle.
+- `MaceRigCheck` covers joins between stages, hand speed through release, head-to-arm clearance and the arm staying anchored off screen, for both hands.
+- Previewed with an offline renderer only. Third-person pose, gameplay, sounds and networking unchanged.
+
 ## Still to check in game
 - Early, middle and full-charge releases at several points in the spin.
 - Holding past 10 s: one extra lightning burst only, no duplicate throw.
@@ -31,4 +37,4 @@
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User tests the alpha.65 JAR in game (alpha.64 remains the last known comparison).
+User tests the alpha.66 JAR in first person.

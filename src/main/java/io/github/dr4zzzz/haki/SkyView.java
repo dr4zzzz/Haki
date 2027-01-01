@@ -43,6 +43,9 @@ public final class SkyView {
         float fraction,chargedAt;
         int lastPass=Integer.MIN_VALUE;
         int loops;
+        float launchedAt=-100;
+        int release;
+        float since(){return time()-launchedAt;}
         // The 40-tick repeat carries exactly seven turns. Only the audio
         // crossing counter needs an unwrapped revolution number.
         void wrap(Frame next){
@@ -191,6 +194,7 @@ public final class SkyView {
                 }
                 t.wrap(next);
                 t.prior=t.f;t.f=next;t.cursor--;t.serial++;
+                if(next.phase()==DIRECT && next.tick()==0){t.launchedAt=t.serial;t.release=next.release();}
                 cue(mc,t,next);
             }
             if(t.f.phase()<=THROW && mc.world.getEntityById(t.f.owner()) instanceof PlayerEntity user)
@@ -357,34 +361,27 @@ public final class SkyView {
         else if(f.phase()!=AIM) return 0;
         return ease(a/1.3f)*(1-ease((a-1.3f)/3.7f));
     }
-    private static org.joml.Quaternionf wrist(float h,float angle,float time,float recoil){
-        float back=load(time),snap=follow(time);
-        var q=new org.joml.Quaternionf().rotationXYZ(
-                (80-angle)*.010f+1.63f*back-.52f*snap,
-                h*(-.42f+.20f*back),h*(.45f-.25f*back+.16f*recoil+.23f*snap));
-        if(h<0) q.rotateY((float)Math.PI);
-        // Rotate the actual held item around its grip before release. The
-        // camera looks along -Z, so local -X becomes the world throw's side.
-        if(time>0){
-            float wind=45-58*back+34*snap;
-            var side=new org.joml.Quaternionf().rotationY(-(float)Math.PI/2)
-                    .rotateZ(wind*.0174533f);
-            q.slerp(side,ease(time/2.25f));
-        }
-        return q;
+    private static MaceRig.Pose rig(Track t,float a,float h){
+        return switch(t.f.phase()){
+            case CHARGE -> MaceRig.charge(a,h);
+            case AIM -> MaceRig.swing(a,h);
+            case THROW -> MaceRig.release(t.f.release(),a,h);
+            case RETURN -> MaceRig.reach(t.release,t.since(),a,h);
+            case CATCH -> MaceRig.caught(a,h);
+            default -> MaceRig.follow(t.release,t.since(),h);
+        };
     }
-    private static org.joml.Quaternionf windingGrip(float h,float sweep,float theta){
-        // Positive roll in this local plane carries the head forward over the
-        // top and clockwise down the outer side. Leave the throw pose intact.
-        float yaw=MathHelper.lerp(ease((sweep-3)/3),MaceSpin.wristYaw(h),-90f);
-        return new org.joml.Quaternionf().rotationY(yaw*.0174533f).rotateZ(45*.0174533f+theta);
+    // Local +Y runs along the handle to the head, +Z is the face of the sprite.
+    private static org.joml.Quaternionf grip(MaceRig.Pose r){
+        return new org.joml.Quaternionf().rotationZ(r.lean()).rotateY(r.plane()).rotateZ((float)Math.PI/4+r.theta());
     }
-    private static org.joml.Vector3f palm(float h,float angle,float time,float weight,float recoil){
-        float bend=(float)Math.toRadians(angle),back=load(time),push=follow(time);
-        float x=h*(.56f-weight*.18f+.10f*back-.17f*push);
-        float y=-.52f+weight*(.29f-.43f*(float)Math.cos(bend))-.08f*recoil-.04f*back+.11f*push;
-        float z=-.72f+weight*(.25f-.48f*(float)Math.sin(bend))-.24f*back+.14f*recoil-.20f*push;
-        return new org.joml.Vector3f(x,y,z);
+    // Model +Y runs down the arm to the fist. Square the box to the swing plane.
+    private static org.joml.Quaternionf forearm(MaceRig.Pose r){
+        var y=new org.joml.Vector3f(r.dx(),r.dy(),r.dz());
+        var x=new org.joml.Vector3f(0,0,1).rotateY(r.plane());
+        x.sub(new org.joml.Vector3f(y).mul(x.dot(y))).normalize();
+        var z=new org.joml.Vector3f(x).cross(y);
+        return new org.joml.Quaternionf().setFromNormalized(new org.joml.Matrix3f(x,y,z)).rotateY(r.twist());
     }
     private static float lift(Track t,float a){
         return switch(t.f.phase()){
@@ -402,7 +399,17 @@ public final class SkyView {
             default -> 0;
         };
     }
+    // renderArm runs the full body pose, then clears only the pitch. Without this
+    // the third-person yaw, roll and pivot pull the fist off the handle.
+    private static boolean firstArm;
     public static void pose(LivingEntity user,BipedEntityModel<?> model,float anim){
+        if(firstArm){
+            for(var part:new net.minecraft.client.model.ModelPart[]{model.rightArm,model.leftArm}){
+                part.pitch=part.yaw=part.roll=part.pivotZ=0;
+                part.pivotX=part==model.rightArm?-5:5;
+            }
+            return;
+        }
         Track t=tracks.get(user.getId());
         if(t==null || !(user instanceof PlayerEntity) || !user.getMainHandStack().isOf(Items.MACE)) return;
         boolean right=user.getMainArm()==Arm.RIGHT;
@@ -438,33 +445,27 @@ public final class SkyView {
         int phase=t.f.phase();
         t.handLight=light;
         t.handFov=Math.abs(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix().m11());
-        float a=t.age(),angle=lift(t,a);
-        float weight=phase==CHARGE?ease(a/17):phase==CATCH?1-ease((a-6)/6):1;
+        float a=t.age();
+        float weight=(float)(phase==CHARGE?MaceRig.raised(a):phase==CATCH?MaceRig.lowered(a):1);
         boolean left=p.getMainArm()==Arm.LEFT;
-        float h=left?-1:1;
-        float time=sweepTime(t.f,a);
-        float recoil=phase==CATCH?ease(a/3)*(1-ease((a-3)/5)):0;
-        var handPos=palm(h,angle,time,weight,recoil);
-        float theta=spin(t.f,a),w=swingWeight(t.f,a);
-        float power=drive(t.f,a),drag=carry(t.f,a),orbit=w*(.65f+.7f*power);
-        float across=orbit*(float)Math.sin(theta),down=orbit*(float)Math.cos(theta);
-        // Clear the reticle and counter the head's mass with a small wrist orbit.
-        // Both the forearm and the handle share this moving pivot.
-        handPos.add(h*(.155f*w-.17f*drag)-.021f*across,
-                .19f*w-.038f*down-.052f*shock(t.f,a)-.095f*drag-.255f*load(time),
-                -.255f*w-.175f*load(time)+.046f*across-.235f*drag);
+        float h=left?-1:1,idle=1-weight;
+        var r=rig(t,a,h);
         var mc=MinecraftClient.getInstance();
         m.push();
-        m.translate(handPos.x,handPos.y,handPos.z);
-        // Render the actual skin and sleeve with their wrist at the grip.
+        m.translate(MathHelper.lerp(weight,h*.56f,r.x()),MathHelper.lerp(weight,-.52f,r.y()),
+                MathHelper.lerp(weight,-.72f,r.z()));
+        // The forearm, the fist and the handle all pivot on this one point.
         if(weight>.02f && !p.isInvisible() && mc.getEntityRenderDispatcher().getRenderer(p) instanceof PlayerEntityRenderer renderer){
+            boolean slim=p.getSkinTextures().model()==net.minecraft.client.util.SkinTextures.Model.SLIM;
             m.push();
-            m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(h*(22-8*load(time)+7*follow(time)+5*down+14*drag)));
-            m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(h*(14*load(time)-6*follow(time)-9*across-16*drag)));
-            m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-42-angle*.24f-13*follow(time)+14*load(time)-17*drag));
-            m.translate(0,-.6*(1-weight),.38*(1-weight));
-            m.translate(h*.3125,-.68,0);
-            if(left) renderer.renderLeftArm(m,buffers,light,p); else renderer.renderRightArm(m,buffers,light,p);
+            m.translate(0,-.75f*idle*idle*idle,.3f*idle*idle*idle);
+            m.multiply(forearm(r));
+            m.scale(MaceRig.ARM,MaceRig.ARM*MaceRig.STRETCH,MaceRig.ARM);
+            m.translate(h*(slim?.34375f:.375f),-.64f,0);
+            firstArm=true;
+            try{
+                if(left) renderer.renderLeftArm(m,buffers,light,p); else renderer.renderRightArm(m,buffers,light,p);
+            }finally{firstArm=false;}
             m.pop();
         }
         if(!t.flying()){
@@ -472,15 +473,12 @@ public final class SkyView {
             var renderer=mc.getItemRenderer();
             var mode=left?ModelTransformationMode.FIRST_PERSON_LEFT_HAND:ModelTransformationMode.FIRST_PERSON_RIGHT_HAND;
             var pose=renderer.getModel(item,p.getWorld(),p,p.getId()).getTransformation().getTransformation(mode);
-            float idle=1-weight;
             m.translate(h*pose.translation.x*idle,pose.translation.y*idle,pose.translation.z*idle);
             var rotation=new org.joml.Quaternionf().rotationXYZ(
                     pose.rotation.x*.0174533f,h*pose.rotation.y*.0174533f,h*pose.rotation.z*.0174533f);
-            var grip=wrist(h,angle,time,recoil);
-            if(phase==CHARGE) grip.slerp(windingGrip(h,0,0),ease((a-14)/12));
-            else if(phase==AIM || phase==THROW) grip=windingGrip(h,time,theta);
-            m.multiply(rotation.slerp(grip,weight));
-            m.scale(pose.scale.x*idle+.68f*weight,pose.scale.y*idle+.68f*weight,pose.scale.z*idle+.68f*weight);
+            m.multiply(rotation.slerp(grip(r),weight));
+            float scale=MaceRig.MACE*weight;
+            m.scale(pose.scale.x*idle+scale,pose.scale.y*idle+scale,pose.scale.z*idle+scale);
             m.translate(.22*weight,.22*weight,0);
             renderer.renderItem(p,item,ModelTransformationMode.NONE,false,m,buffers,p.getWorld(),light,OverlayTexture.DEFAULT_UV,p.getId());
             charge(m,buffers,t,a,h,true);
@@ -534,18 +532,17 @@ public final class SkyView {
                 if(first && grip>0){
                     // Match the held renderer's FOV, pivot and wrist at both boundaries.
                     float ratio=MathHelper.clamp(t.handFov/Math.abs(ctx.projectionMatrix().m11()),.45f,2.5f);
-                    float angle=launch?92:93,h=p.getMainArm()==Arm.RIGHT?1:-1;
-                    float time=launch?6:0;
-                    var wrist=wrist(h,angle,time,0);
-                    var offset=new org.joml.Vector3f(.22f,.22f,0).mul(.68f).rotate(wrist)
-                            .add(palm(h,angle,time,1,0));
+                    float h=p.getMainArm()==Arm.RIGHT?1:-1;
+                    // Leave from the release pose, already turning. Arrive in the catch pose.
+                    var held=launch?MaceRig.follow(t.release,0,h):MaceRig.caught(0,h);
+                    var wrist=launch?new org.joml.Quaternionf().rotationZ(held.lean()).rotateY(held.plane()).rotateZ((45+turn)*.0174533f):grip(held);
+                    var offset=new org.joml.Vector3f(.22f,.22f,0).mul(MaceRig.MACE).rotate(wrist)
+                            .add(held.x(),held.y(),held.z());
                     offset.x*=ratio;offset.y*=ratio;
                     offset.rotate(ctx.camera().getRotation());
                     point=point.lerp(new Vec3d(offset.x,offset.y,offset.z),grip);
-                    // Keep advancing the tumble during the FOV handoff.
-                    if(launch) wrist.rotateZ((turn-34)*.0174533f);
                     orientation.slerp(new org.joml.Quaternionf(ctx.camera().getRotation()).mul(wrist),grip);
-                    size=MathHelper.lerp(grip,size,.68f*ratio);
+                    size=MathHelper.lerp(grip,size,MaceRig.MACE*ratio);
                 }else if(recall) size-=.5f*grip;
                 t.lastSize=size;t.lastFlight=orientation;
                 m.push();

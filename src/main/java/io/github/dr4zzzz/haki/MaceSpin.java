@@ -51,9 +51,6 @@ final class MaceSpin {
         return (int)Math.floor(2*(angle-.25));
     }
 
-    // Look along the swing plane, leaving a small angle to see the thickness.
-    // The wrist is to one side of the eye, so compensate for its lateral offset.
-    static float wristYaw(float hand) { return -90-23*hand-17; }
     static boolean burst(boolean aiming,int release,float contact) {
         return (aiming || release>=FULL) && contact>=FULL && contact<FULL+BURST;
     }
