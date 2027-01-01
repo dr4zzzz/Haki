@@ -37,8 +37,16 @@
   - Selecting another hotbar slot mid-flight still recalls the mace early, as before.
 - Frames were previewed by running the real shader on box mobs offline; sounds by measurement only. Neither has been checked in game.
 
+## alpha.68 (same branch): impact frames after the user's in-game feedback
+- User likes: lots of bold brush detail on the mob itself. User dislikes: long directional streaks (they imply motion that is not happening) and spikes or speed lines around the outside. Do not bring either back.
+- Removed the directional smear and the radial lines. This replaces the alpha.67 notes on both.
+- Body: torn light and shadow per limb plus loose strokes inside each plane, with an unbroken outline.
+- Around it: one broken brush ring that follows the silhouette and opens outward as the frame plays.
+- Nothing picks a random direction now. Lightning and the falling mace light the body from above; melee hits use a fixed light from the upper left. `seed` only varies the brush texture.
+
 ## Still to check in game
-- alpha.67: frame look on real mobs (armour, slimes, very large or very close targets); swing loudness; slot empty in flight, back on catch; Q, F, number keys and shift-click on it; dying and disconnecting mid-throw (exactly one mace each time).
+- alpha.68: frame look on real mobs, and that frames do not hitch on slower graphics cards.
+- Frames on armour, slimes, very large or very close targets. Swing loudness; slot empty in flight, back on catch; Q, F, number keys and shift-click on it; dying and disconnecting mid-throw (exactly one mace each time).
 - Early, middle and full-charge releases at several points in the spin.
 - Holding past 10 s: one extra lightning burst only, no duplicate throw.
 - First and third person, both main hands, low and high frame rates.
@@ -48,4 +56,4 @@
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User tests the alpha.67 JAR.
+User tests the alpha.68 JAR.

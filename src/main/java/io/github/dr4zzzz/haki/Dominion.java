@@ -174,7 +174,7 @@ public final class Dominion {
                         hearStrike(new Vec3d(cue.x(),cue.y(),cue.z()),localBeat++);
                     if (cue.target()>=0 && ~cue.id()==mc.player.getId() && Ritual.conquering
                             && Ritual.playing(mc.player) && Ritual.locked(mc.player)) {
-                        if (Ritual.flash) TargetFrame.start(mc.world,cue.target());
+                        if (Ritual.flash) TargetFrame.start(mc.world,cue.target(),true);
                         StrikeShot.contact(mc.world.getEntityById(cue.target()),
                                 new Vec3d(cue.x(),cue.y(),cue.z()),mc.player);
                     }

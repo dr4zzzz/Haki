@@ -292,7 +292,7 @@ public final class SkyView {
             float power=(float)Math.max(0,1-mc.player.getPos().distanceTo(f.point())/38);
             if(power>0){kick=clock;force=power;}
             if(mc.player==source && Ritual.flash && mc.world.getEntityById(f.target()) instanceof LivingEntity mob
-                    && mc.player.canSee(mob)) TargetFrame.start(mc.world,f.target());
+                    && mc.player.canSee(mob)) TargetFrame.start(mc.world,f.target(),true);
         }
     }
     private static void tick(MinecraftClient mc){

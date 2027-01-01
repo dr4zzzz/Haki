@@ -17,10 +17,14 @@ public final class TargetFrame {
     private static ClientWorld world;
     private static int entity, ticks;
     private static float focusX,focusY,reach,beat,seed;
-    private static boolean captured, show, disabled, accent;
+    private static boolean captured, show, disabled, accent, above;
 
-    static void start(ClientWorld level,int target) {
+    /** A blow along the player's own aim. */
+    static void start(ClientWorld level,int target) { start(level,target,false); }
+    /** Above: the blow came down on the victim's head, as with lightning or the falling mace. */
+    static void start(ClientWorld level,int target,boolean fromAbove) {
         if (disabled) return;
+        above=fromAbove;
         accent=true;
         entity=target;
         world=level;
@@ -78,13 +82,15 @@ public final class TargetFrame {
             var pos=victim.getLerpedPos(dt).subtract(ctx.camera().getPos()).add(renderer.getPositionOffset(victim,dt));
             matrices.translate(pos.x,pos.y,pos.z);
             // Freeze the projection with the mask, even if the camera moves.
-            var focus=new org.joml.Vector4f(0,victim.getHeight()*.53f,0,1)
+            var focus=new org.joml.Vector4f(0,victim.getHeight()*(above?1:.53f),0,1)
                     .mul(matrices.peek().getPositionMatrix()).mul(ctx.projectionMatrix());
             focusX=focus.w>0 ? .5f+.5f*focus.x/focus.w : .5f;
             focusY=focus.w>0 ? .5f+.5f*focus.y/focus.w : .5f;
             // Half extent in screen heights. Point-blank giants stop short of filling the view.
             reach=focus.w>0 ? MathHelper.clamp(.25f*Math.max(victim.getHeight(),victim.getWidth())
                     *Math.abs(ctx.projectionMatrix().m11())/focus.w,.03f,.62f) : .4f;
+            // A melee hit lands where the crosshair is, unless the victim is nowhere near it.
+            if (!above && Math.hypot((.5f-focusX)*w/h,.5f-focusY)<reach*1.3f) focusX=focusY=.5f;
             seed=java.util.concurrent.ThreadLocalRandom.current().nextFloat();
             var buffers=VertexConsumerProvider.immediate(storage);
             // Test just this isolated draw once. Empty/off-screen silhouettes must never
@@ -123,7 +129,7 @@ public final class TargetFrame {
         if (!show || !Ritual.flash || mask==null) return;
         show=false;
         if (InkFrame.outline(new InkFrame.Cutout(mask.getColorAttachment(),
-                mask.getDepthAttachment(),focusX,focusY,reach,beat,seed)) && accent) {
+                mask.getDepthAttachment(),focusX,focusY,reach,beat,seed,above)) && accent) {
             accent=false;
             if (ImpactOptions.volume==0) return;
             var rng=java.util.concurrent.ThreadLocalRandom.current();

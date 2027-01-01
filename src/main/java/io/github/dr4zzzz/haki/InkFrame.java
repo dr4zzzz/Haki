@@ -19,7 +19,8 @@ final class InkFrame {
         uniform sampler2D depth;
         uniform ivec2 origin;
         uniform float age;
-        uniform vec2 focus;
+        uniform vec2 contact;
+        uniform vec2 light;
         uniform float reach;
         uniform float beat;
         uniform float seed;
@@ -44,48 +45,29 @@ final class InkFrame {
             float n=i.x+i.y*57.0;
             return mix(mix(hash(n),hash(n+1.0),f.x),mix(hash(n+57.0),hash(n+58.0),f.x),f.y);
         }
-        // Bristle profile across a stroke: broad clumps split by fine hairs.
+        // Bristle profile across a stroke: broad clumps split by a few hairs.
         float bristle(float x) {
-            return .55*noise(x*9.0+seed*40.0)+.30*noise(x*31.0+seed*9.0)+.15*noise(x*95.0);
+            return .62*noise(x*8.0+seed*40.0)+.28*noise(x*27.0+seed*9.0)+.10*noise(x*80.0);
         }
-        // The body dragged along the blow. Each bristle runs out at its own length
-        // and tears open towards its tail, like a dry brush.
-        float smear(vec2 p,float h,vec2 dir) {
-            vec2 q=p/h;
-            float across=dot(q,vec2(-dir.y,dir.x)),along=dot(q,dir);
-            float size=clamp(reach,.05,.5);
-            float b=bristle(across*.34/size);
-            float span=size*(.16+3.2*b*b*b+1.3*step(.80,noise(across*16.0/size+seed*70.0))*b)*(1.0+.35*beat);
-            float stride=max(1.5,size*h*.022);
-            for(int i=1;i<=64;i++) {
-                float k=float(i)*stride;
-                if(k>span*h) break;
-                if(solid(ivec2(p-dir*k))>.5) {
-                    float t=k/(span*h);
-                    float tear=grain(vec2(across*70.0/size,along*5.0/size+seed*30.0));
-                    return step(t*t*.95,tear+.12);
-                }
+        // Pixels to the nearest part of the body, up to a limit.
+        float gap(ivec2 p,float limit) {
+            float best=limit;
+            for(int i=0;i<36;i++) {
+                float a=float(i)*.1745329;
+                vec2 o=vec2(cos(a),sin(a));
+                for(float k=limit/14.0;k-limit/14.0<best;k+=limit/14.0)
+                    if(solid(p+ivec2(round(o*k)))>.5) {
+                        // Close in on the real edge, or the ring comes out stepped.
+                        float lo=k-limit/14.0,hi=k;
+                        for(int j=0;j<4;j++) {
+                            float m=(lo+hi)*.5;
+                            if(solid(p+ivec2(round(o*m)))>.5) hi=m; else lo=m;
+                        }
+                        best=min(best,hi);
+                        break;
+                    }
             }
-            return 0.0;
-        }
-        // Long radial brush strokes with torn sides, in uneven clusters.
-        float lines(vec2 v,float h) {
-            float d=length(v)/h, angle=atan(v.y,v.x)/6.2831853+.5, ink=0.0;
-            for(int layer=0;layer<2;layer++) {
-                float count=layer==0?26.0:71.0;
-                float at=angle*count, id=floor(at), key=hash(id+float(layer)*91.0+seed*53.0);
-                if(key<(layer==0?.36:.46)) continue;
-                float inner=reach*1.4+.07+.34*hash(id+17.0+seed*31.0)+beat*.14;
-                float t=d-inner;
-                if(t<=0.0) continue;
-                float side=(at-id-.5)/count*6.2831853*d;
-                float wide=(layer==0?.030:.009)*(.3+.7*key)*min(t*2.1,1.0);
-                // Hairs pull away from both sides of the stroke.
-                float torn=grain(vec2(side*210.0+id*7.0,d*7.0+id));
-                wide*=.45+.95*torn;
-                ink=max(ink,clamp((wide-abs(side))*h+.5,0.0,1.0)*step(.6,wide*h));
-            }
-            return ink;
+            return best;
         }
         void main() {
             ivec2 p=ivec2(gl_FragCoord.xy)-origin;
@@ -106,9 +88,8 @@ final class InkFrame {
                 colour=texelFetch(scene,clamp(p-shift,ivec2(0),size-1),0);
                 return;
             }
-            ivec2 size=textureSize(scene,0);
-            float h=float(size.y);
-            int r=clamp(size.y/540,1,5);
+            float h=float(textureSize(scene,0).y);
+            int r=clamp(int(h)/540,1,5);
             float center=solid(p), edge=0.0;
             if(age>.5) {
                 for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++)
@@ -116,35 +97,32 @@ final class InkFrame {
                 colour=vec4(vec3(edge),1.0);
                 return;
             }
-            vec2 v=vec2(p)-focus*vec2(size);
             // Stroke weight follows the target's size on screen.
             float pen=clamp(reach*h*.030,1.3*float(r),5.0*float(r));
-            // The stroke leans a little and can run either way, but never changes mid-frame.
-            float lean=(seed-.5)*.9;
-            vec2 dir=normalize(vec2(fract(seed*7.0)<.5?-1.0:1.0,.28+lean*.5));
+            float size=clamp(reach,.03,.5);
+            vec2 hit=(vec2(p)-contact*vec2(textureSize(scene,0)))/(size*h);
             // Two drawings, as in animation: a dark body with torn light, then the
             // same body burnt out to white. The background is black in both.
             bool burnt=beat>=.5;
             if(center<.5) {
-                edge=max(smear(vec2(p),h,dir),lines(v,h));
-                // Heavy contour on the far side so the whole body stays readable.
-                for(int i=0;i<20 && edge<1.0;i++) {
-                    float a=float(i)*.3141593;
-                    vec2 o=vec2(cos(a),sin(a));
-                    float weight=pen*(.95+.45*dot(o,dir));
-                    for(int k=1;k<=3;k++)
-                        if(solid(p+ivec2(round(o*weight*float(k)/3.0)))>.5) edge=1.0;
-                }
-                // Burnt out, the body is as white as its trail. Cut a black line
-                // between them or the silhouette would dissolve.
-                if(burnt) for(int i=0;i<20;i++) {
-                    float a=float(i)*.3141593;
-                    if(solid(p+ivec2(round(pen*.85*vec2(cos(a),sin(a)))))>.5) edge=0.0;
-                }
+                // Beyond this nothing is drawn, so most of the screen stops here.
+                if(length(hit)>3.2) { colour=vec4(0.0,0.0,0.0,1.0); return; }
+                float limit=size*h*.46, d=gap(p,limit);
+                // Unbroken brush contour, so the dark side never loses its silhouette.
+                float weight=pen*(.75+.85*noise(atan(hit.y,hit.x)*3.0+seed*21.0+20.0));
+                edge=step(d,weight);
+                if(burnt && d<pen*.35) edge=0.0;
+                // The blow pushes a broken brush ring off the outline. It follows the
+                // body, opens as the frame plays and points nowhere in particular.
+                float turn=grain(hit*1.5+seed*50.0);
+                float wave=size*h*(.15+.16*beat+.11*(grain(hit*2.3+seed*23.0)-.5));
+                float thick=size*h*.075*smoothstep(.42,.80,turn)*(1.0-.35*beat);
+                float dry=grain(vec2(d/(size*h)*64.0,turn*9.0)+seed*13.0);
+                if(d<limit && abs(d-wave)<thick && dry>.20+.25*beat) edge=1.0;
             } else {
                 // Form comes from depth, never from the skin, so texture noise
                 // cannot turn into loose white detail.
-                float here=away(p),line=max(1.0,pen*.8),fold=0.0;
+                float here=away(p),line=max(1.0,pen*.75),fold=0.0;
                 for(int i=0;i<12;i++) {
                     float a=float(i)*.5235988;
                     ivec2 o=ivec2(round(line*vec2(cos(a),sin(a))));
@@ -152,25 +130,28 @@ final class InkFrame {
                     // Ignore an even slope: it falls away just as far on the other side.
                     if(drop>.09 && away(p-o)-here<.5*drop) fold=1.0;
                 }
-                // Bristled light catches the leading side of every limb, away from the trail.
-                float size=clamp(reach,.05,.5);
-                float across=dot(vec2(p)/h,vec2(-dir.y,dir.x));
-                float bite=size*h*(.035+.50*pow(bristle(across*.55/size),2.0));
-                float lit=0.0;
-                for(int k=1;k<=12;k++)
-                    if(away(p-ivec2(round(dir*bite*float(k)/12.0)))>here+.09) lit=1.0;
-                if(burnt) {
-                    // Only torn shadow on the trailing side survives the flash.
-                    float dark=0.0;
-                    for(int k=1;k<=8;k++)
-                        if(away(p+ivec2(round(dir*bite*.6*float(k)/8.0)))>here+.09) dark=1.0;
-                    edge=1.0-max(dark,fold);
-                } else edge=max(lit,fold);
+                // Torn light on one side of every limb and torn shadow on the other.
+                // It falls from the side the blow came from.
+                vec2 dir=normalize(light), side=vec2(-dir.y,dir.x);
+                float x=dot(hit,side);
+                float b=bristle(x*.55),c=bristle(x*.48+5.0);
+                float bite=size*h*(.05+.78*b*b),shade=size*h*(.03+.62*c*c);
+                float lit=0.0,dark=0.0;
+                for(int k=1;k<=16;k++) {
+                    float u=float(k)/16.0;
+                    if(away(p+ivec2(round(dir*bite*u)))>here+.09) lit=1.0;
+                    if(away(p-ivec2(round(dir*shade*u)))>here+.09) dark=1.0;
+                }
+                // Loose strokes in the middle of each plane, laid along the same light.
+                float stroke=grain(vec2(x*15.0,dot(hit,dir)*2.4)+seed*29.0);
+                float split=grain(vec2(x*44.0,dot(hit,dir)*3.1)+seed*17.0);
+                if(burnt) edge=1.0-max(max(dark,fold),step(.74,stroke)*step(.35,split));
+                else edge=max(max(lit,fold),step(.72,stroke)*step(.35,split)*(1.0-dark));
             }
             colour=vec4(vec3(edge),1.0);
         }
         """;
-    private static int program, vao, copy, width, height, ageLoc, originLoc, focusLoc, depthLoc, reachLoc, beatLoc, seedLoc;
+    private static int program, vao, copy, width, height, ageLoc, originLoc, contactLoc, lightLoc, depthLoc, reachLoc, beatLoc, seedLoc;
     private static boolean failed;
 
     private static int compile(int type,String source) {
@@ -199,7 +180,8 @@ final class InkFrame {
             glDeleteShader(v);
             if (f!=0) glDeleteShader(f);
         }
-        focusLoc=glGetUniformLocation(program,"focus");
+        contactLoc=glGetUniformLocation(program,"contact");
+        lightLoc=glGetUniformLocation(program,"light");
         ageLoc=glGetUniformLocation(program,"age");
         depthLoc=glGetUniformLocation(program,"depth");
         reachLoc=glGetUniformLocation(program,"reach");
@@ -213,10 +195,10 @@ final class InkFrame {
     static void shade(float amount){drawPass(-4-amount,null);}
     static void render(float age) { drawPass(age,null); }
     /**
-     * Isolated victim colour and depth. Focus is in texture space, reach is the
+     * Isolated victim colour and depth. The contact is in texture space, reach is the
      * half extent in screen heights and beat runs 0..1 over the frame.
      */
-    record Cutout(int colour,int depth,float x,float y,float reach,float beat,float seed) {}
+    record Cutout(int colour,int depth,float x,float y,float reach,float beat,float seed,boolean above) {}
     static boolean outline(Cutout cut) { return drawPass(ImpactOptions.detail?0:1,cut); }
 
     private static boolean drawPass(float age,Cutout cut) {
@@ -267,7 +249,9 @@ final class InkFrame {
                 glUniform1f(ageLoc,age);
                 glUniform1i(depthLoc,1);
                 if (cut!=null) {
-                    glUniform2f(focusLoc,cut.x,cut.y);
+                    glUniform2f(contactLoc,cut.x,cut.y);
+                    // A blow from above lights the body from above.
+                    glUniform2f(lightLoc,cut.above?0:-.64f,cut.above?1:.77f);
                     glUniform1f(reachLoc,cut.reach);
                     glUniform1f(beatLoc,cut.beat);
                     glUniform1f(seedLoc,cut.seed);
