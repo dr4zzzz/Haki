@@ -8,7 +8,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
-import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.util.Identifier;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.sound.SoundEvents;
@@ -20,6 +19,8 @@ final class HakiHud {
     private static int charge=-1,recovery,armTicks;
     private static final Identifier STATUS = Identifier.of("haki","textures/gui/status.png");
     private static final Identifier FLOW = Identifier.of("haki","textures/gui/knot_flow.png");
+    // The user's own icons, side by side: gold, then the less saturated copy.
+    private static final Identifier CROWN = Identifier.of("haki","textures/gui/crown.png");
     private static final float TARGET_SCALE=1.2f;
     private static int flowTick=-1;
     private static float fill, armFill;
@@ -101,7 +102,10 @@ final class HakiHud {
         // Draw only the original texture. Undrawn texels reveal the world.
         region(d,0,0,28,26);
         region(d,32,0,30,26);
-        region(d,66,0,28,26);
+        boolean crowned=practice || king;
+        float gold=!crowned ? 0 : practice ? 1 : Math.min((charge>=Haki.MAX ? Haki.MAX : fill)/Haki.MAX,
+                recovery>0 ? 1-recovery/(float)Balance.KING_COOLDOWN : 1);
+        crown(d,MathHelper.clamp(gold,0,1));
         meter(d,28,practice || armTicks>=Willpower.CAP ? Willpower.CAP : armFill,Willpower.CAP);
         meter(d,62,practice || charge>=Haki.MAX ? Haki.MAX : fill,Haki.MAX);
         if (full()) {
@@ -127,7 +131,6 @@ final class HakiHud {
             }
             d.fill(18,5,21,6,0xff082520);
         }
-        boolean crowned=practice || king;
         double power=SkyView.charging(); // Training shows the cost without paying it.
         if (power>=0 && !practice) power=Math.min(power,Math.max(0,Balance.affordable(armTicks)));
         int cost=power<0 ? 0 : Balance.maceCost(power);
@@ -138,12 +141,6 @@ final class HakiHud {
             for (int y=Math.max(4,top);y<Math.min(22,top+slice);y++)
                 d.fill(29,y,31,y+1,((int)(120+135*beat)<<24)|(y==Math.max(4,top) ? 0xffb47f : 0xff2330));
         }
-        if (!crowned || (!practice && recovery>0)) {
-            // Shade the crown, then uncover it from the bottom as it recovers.
-            int left=!crowned ? 18 : MathHelper.clamp(Math.round(18f*recovery/Balance.KING_COOLDOWN),1,18);
-            d.fill(72,4,90,4+left,0xb8230001);
-            if (crowned && left<18) d.fill(72,3+left,90,4+left,0xffbc982d);
-        }
         plaque(d,14,cost>0 ? "-"+MathHelper.ceil(cost/20f)+"s" : practice ? Balance.ARM_SECONDS+"s" : MathHelper.ceil(armTicks/20f)+"s",
                 cost>0 ? HOT : PALE);
         plaque(d,81,!crowned ? "---" : practice ? "100%" : recovery>0 ? MathHelper.ceil(recovery/20f)+"s" : Math.max(0,charge)+"%",
@@ -152,21 +149,23 @@ final class HakiHud {
             boolean able=Coating.active(p) && (practice || armTicks>=Balance.MACE_TAP);
             badge(d,able ? MACE_READY : MACE_DIM,able && SkyView.charging()>=1 ? beat : 0);
         }
-        boolean ready=(practice || (charge==Haki.MAX && recovery==0))
-                && !Ritual.locked(p) && p.isOnGround() && !p.hasVehicle()
-                && !p.isSneaking() && !p.isSleeping() && !p.isSwimming()
-                && p.getMainHandStack().isIn(ItemTags.SWORDS);
-        if (ready) {
-            double wave=0.5-0.5*Math.cos(((p.age%30)+dt)*Math.PI/15);
-            int ruby=((int)(224*wave)<<24)|0xff2330;
-            int glint=((int)(217*wave*wave)<<24)|0xffb47f;
-            for (int x=77;x<=83;x+=3) {
-                d.fill(x,14,x+2,16,ruby);
-                d.fill(x,14,x+1,15,glint);
-            }
-        }
         RenderSystem.setShaderColor(tint[0],tint[1],tint[2],tint[3]);
         m.pop();
+    }
+
+    /** Colour climbs the crown like a bar. It is whole only when Conqueror's can be cast. */
+    private static void crown(DrawContext d,float gold) {
+        d.drawTexture(CROWN,68,0,26f,0f,26,26,52,26);
+        // The crown itself covers rows 6 to 18. The frame is the same in both copies.
+        float level=13*gold;
+        int whole=Math.min(13,(int)level);
+        float part=level-whole;
+        if (whole>0) d.drawTexture(CROWN,68,19-whole,0f,19f-whole,26,whole,52,26);
+        if (whole<13 && part>0.01f) {
+            RenderSystem.setShaderColor(1,1,1,part);
+            d.drawTexture(CROWN,68,18-whole,0f,18f-whole,26,1,52,26);
+            RenderSystem.setShaderColor(1,1,1,1);
+        }
     }
 
     private static float advance(float value,int target) {

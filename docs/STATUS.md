@@ -6,7 +6,7 @@
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
-- Version `0.1.0-alpha.71-mace-badge`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
+- Version `0.1.0-alpha.72-crown`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
 - https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-69-balance
 
 ## Momentum throw: implemented in alpha.64
@@ -70,7 +70,13 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - Design approved by the user: 10x10 badge on the bottom-right corner of the sword frame, in the frame's own colours. An earlier, larger version with bright red and yellow borders was rejected.
 - Hidden without Advanced Armament; rope-coloured when Armament is off or under 5 s; steel when a throw is possible; the head pulses red at full charge. Drawn by `HakiHud.badge`.
 
+## alpha.72 (same branch): new crown on the HUD
+- `textures/gui/crown.png` holds the user's own gold and less saturated icons. Do not redraw them.
+- The crown is unsaturated at 0% and gains colour from the bottom with the Conqueror's meter, held back by any cooldown, so it is fully gold only when charged and off cooldown. No jewels and no shading. Replaces the old crown in `status.png`, which is no longer drawn.
+- User rule: always send a reference image and wait for a yes before publishing any visual change.
+
 ## Still to check in game
+- alpha.72: the crown filling smoothly, emptying after a cast, and staying grey while locked.
 - alpha.71: the badge in all four states and at several GUI scales.
 - alpha.70: throw refused with Armament off, cancelled when it runs out mid-charge, and damage against Protection IV.
 - alpha.69: everything above; none of it has been played. Especially shield timing and offhand use.
@@ -85,4 +91,4 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User tests the alpha.71 JAR, then decides how Advanced Armament is earned.
+User tests the alpha.72 JAR, then decides how Advanced Armament is earned.
