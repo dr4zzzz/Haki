@@ -31,26 +31,24 @@ public final class Duel {
     static boolean works() { return !disabled && Ritual.flash; }
 
     private static boolean warm;
-    /** Builds the shader and draws once, far out of sight, on joining a world. Otherwise the first punch hitches on impact. */
+    /**
+     * Builds the shader and draws once on joining a world, or the first punch would hitch on impact. It draws on the
+     * real screen, because graphics drivers prepare a shader for the surface it is used on. The next frame covers it.
+     */
     static void warm(MinecraftClient mc) {
         if (warm || disabled || mc.world==null) return;
         warm=true;
-        int[] viewport=new int[4];
-        glGetIntegerv(GL_VIEWPORT,viewport);
-        var tiny=new SimpleFramebuffer(16,16,true,MinecraftClient.IS_SYSTEM_MAC);
         try {
-            both=clean(both,mc.getFramebuffer().textureWidth,mc.getFramebuffer().textureHeight);
-            puncher=clean(puncher,both.textureWidth,both.textureHeight);
-            tiny.beginWrite(true);
+            var screen=mc.getFramebuffer();
+            both=clean(both,screen.textureWidth,screen.textureHeight);
+            puncher=clean(puncher,screen.textureWidth,screen.textureHeight);
+            screen.beginWrite(true);
             InkFrame.duel(new InkFrame.Cutout(both.getColorAttachment(),both.getDepthAttachment(),.5f,.5f,.34f,.1f,0,false,
                     puncher.getColorAttachment(),puncher.getDepthAttachment()));
+            glFinish();
         } catch (RuntimeException ex) {
             LoggerFactory.getLogger("Haki").warn("Could not prepare the impact frame",ex);
-        } finally {
-            tiny.delete();
-            mc.getFramebuffer().beginWrite(true);
-            glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
-        }
+        } finally { mc.getFramebuffer().beginWrite(true); }
     }
 
     static void capture(WorldRenderContext ctx) {
