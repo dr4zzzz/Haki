@@ -97,7 +97,7 @@ public final class KnotView {
             new Vec3d(x+r,-r,0),new Vec3d(x-r,-r,0),0,(frame+.002f)/count,1,(frame+.998f)/count,0xffffffff);
     }
 
-    public static boolean hands(PlayerEntity p,Hand hand,float dt,MatrixStack m,VertexConsumerProvider out,int light){
+    public static boolean hands(net.minecraft.client.network.AbstractClientPlayerEntity p,Hand hand,float dt,MatrixStack m,VertexConsumerProvider out,int light){
         Pull a=active.get(p.getId());
         if(a==null)return false;
         if(hand!=Hand.MAIN_HAND)return true;
@@ -108,8 +108,7 @@ public final class KnotView {
         m.translate(0,y,-.94+.055*tight);
         rope(m,out,t,1);
         var dispatcher=MinecraftClient.getInstance().getEntityRenderDispatcher();
-        if(!p.isInvisible() && dispatcher.getRenderer(p) instanceof PlayerEntityRenderer renderer
-                && p instanceof net.minecraft.client.network.AbstractClientPlayerEntity skin){
+        if(!p.isInvisible() && dispatcher.getRenderer(p) instanceof PlayerEntityRenderer renderer){
             for(int h:new int[]{-1,1}){
                 m.push();
                 m.translate(h*(.36-.13*tight+.33*(1-r)+.09*kick),-.036-.63*(1-r)-.045*kick,.012+.1*kick);
@@ -117,8 +116,8 @@ public final class KnotView {
                 m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-47-8*tight));
                 m.scale(.87f,.87f,.87f);
                 m.translate(h*.375,-.68,0);
-                if(h>0)renderer.renderRightArm(m,out,light,skin);
-                else renderer.renderLeftArm(m,out,light,skin);
+                if(h>0)renderer.renderRightArm(m,out,light,p);
+                else renderer.renderLeftArm(m,out,light,p);
                 m.pop();
             }
         }
