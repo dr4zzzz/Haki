@@ -24,7 +24,8 @@ public final class DemoClient implements ClientModInitializer {
             if (!hooked) { // After every other mod, so the pop-up is in the picture.
                 hooked=true;
                 HudRenderCallback.EVENT.register((d,ticks) -> { d.draw(); frame(mc,ticks.getTickDelta(false)); });
-                net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((h,s,c) -> {});
+                // The HUD is off during the scene itself.
+                net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.END.register(ctx -> { if (PunchScene.cinema()) frame(mc,ctx.tickCounter().getTickDelta(false)); });
             }
             String now=DemoServer.stage;
             if (!now.equals(stage)) {
@@ -32,6 +33,14 @@ public final class DemoClient implements ClientModInitializer {
                 since=clock;
                 last=-1;
                 mc.options.setPerspective(now.equals("coat") ? Perspective.THIRD_PERSON_FRONT : Perspective.FIRST_PERSON);
+            }
+            if (stage.equals("punch") && clock-since==4 && mc.player!=null) {
+                boolean found=mc.crosshairTarget instanceof net.minecraft.util.hit.EntityHitResult hit && hit.getEntity() instanceof Squire;
+                System.out.println(found ? "DEMO ok: the crosshair finds the Squire" : "DEMO FAILED: crosshair on "+mc.crosshairTarget);
+                if (found) {
+                    mc.interactionManager.attackEntity(mc.player,((net.minecraft.util.hit.EntityHitResult)mc.crosshairTarget).getEntity());
+                    mc.player.swingHand(net.minecraft.util.Hand.MAIN_HAND);
+                }
             }
             if (QuarterPopup.fresh()) pops++;
             if (stage.equals("end") && clock-since>20) mc.scheduleStop();

@@ -8,6 +8,7 @@
     "CameraMixin",
     "HandMixin",
     "PoseMixin",
+    "ShadowMixin",
     "SkyPoseMixin",
     "InputMixin",
     "LockMixin",

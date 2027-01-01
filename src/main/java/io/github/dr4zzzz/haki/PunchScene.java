@@ -94,6 +94,11 @@ public final class PunchScene {
         return p==null ? null : playing.get(p.getId());
     }
     public static boolean playing(Entity e) { return e!=null && playing.containsKey(e.getId()); }
+    /** True while only the scene should be on screen. */
+    public static boolean cinema() {
+        var s=local();
+        return s!=null && clock-s.start>=1 && clock-s.start<PunchPose.BACK;
+    }
     static PunchScene of(Squire s) {
         for (var scene : playing.values()) if (scene.squire==s.getId()) return scene;
         return null;
@@ -190,7 +195,7 @@ public final class PunchScene {
         var mc=MinecraftClient.getInstance();
         if (p!=mc.player || !playing(p)) return false;
         Vec3d head=p.getLerpedPos(delta).add(shift(p,delta)).add(0,1.5,0);
-        return mc.gameRenderer.getCamera().getPos().squaredDistanceTo(head)<.85;
+        return mc.gameRenderer.getCamera().getPos().squaredDistanceTo(head)<1.7;
     }
     /** Cell of the coating sheet during the scene, or PunchPose.NORMAL. */
     static int cell(Entity e) {
@@ -278,13 +283,13 @@ public final class PunchScene {
         var mat=ctx.matrixStack().peek();
         for (double[] r : PunchPose.RINGS)
             PressureRing.dark(mat,ctx.consumers(),place(0,17.5,-r[1]).subtract(eye),forward,t-PunchPose.BOOM-r[0],r[2],peel);
-        if (t>=PunchPose.HOLD+3 && t<PunchPose.SWING) glint(ctx,eye,place(PunchPose.fist(PunchPose.at(t,distance))),9,.20);
-        if (t>=PunchPose.HIT && t<PunchPose.BOOM) glint(ctx,eye,place(PunchPose.TARGET),15,.26);
+        if (t>=PunchPose.HOLD+3 && t<PunchPose.SWING) glint(ctx,eye,place(PunchPose.fist(PunchPose.at(t,distance))),7,.13);
+        if (t>=PunchPose.HIT && t<PunchPose.BOOM) glint(ctx,eye,place(PunchPose.TARGET),11,.20);
     }
     /** A small stepped cross that faces the camera, drawn just in front of the knuckles. */
     private static void glint(WorldRenderContext ctx,Vec3d eye,Vec3d at,int n,double pixel) {
         Vec3d to=at.subtract(eye), ahead=to.normalize();
-        to=to.subtract(ahead.multiply(.26));
+        to=to.subtract(ahead.multiply(.20));
         Vec3d side=ahead.crossProduct(new Vec3d(0,1,0)).normalize(), up=side.crossProduct(ahead);
         side=side.multiply(pixel/16);
         up=up.multiply(pixel/16);
@@ -294,10 +299,8 @@ public final class PunchScene {
         bar(mat,out,to,side,up,-half,0,half,0,0xff100a19);
         bar(mat,out,to,side,up,0,-half,0,half,0xff100a19);
         Vec3d near=ahead.multiply(-.002);
-        bar(mat,out,to.add(near),side,up,-2,-2,2,2,0xff4e3f66);
-        bar(mat,out,to.add(near.multiply(2)),side,up,-1,-1,1,1,0xff100a19);
-        bar(mat,out,to.add(near.multiply(3)),side,up,-1,0,1,0,0xffbdb1cc);
-        bar(mat,out,to.add(near.multiply(3)),side,up,0,-1,0,1,0xffbdb1cc);
+        bar(mat,out,to.add(near),side,up,-1,-1,1,1,0xff4e3f66);
+        bar(mat,out,to.add(near.multiply(2)),side,up,0,0,0,0,0xffcbbfd9);
     }
     private static void bar(net.minecraft.client.util.math.MatrixStack.Entry mat,VertexConsumer out,Vec3d o,Vec3d side,Vec3d up,
                             int x0,int y0,int x1,int y1,int color) {

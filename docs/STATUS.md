@@ -2,12 +2,13 @@
 
 ## Where the code is
 - Repository: https://github.com/dr4zzzz/Haki
-- Newest work is on branch `alpha-69-balance` (built on `alpha-65-throw-timing`). `main` is still alpha.30.
+- Newest work is on branch `alpha-76-iron-squire` (built on `alpha-69-balance`). `main` is still alpha.30.
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
-- Version `0.1.0-alpha.75-bar-fix`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
-- https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-69-balance
+- Version `0.1.0-alpha.76-iron-squire`: see the newest run for branch `alpha-76-iron-squire`.
+- Every run now also **plays the game**: `src/demo` starts a real client, crafts, places and left-clicks the Iron Squire, checks what the server saved and photographs the coating and the whole punch. None of it goes into the JAR. The pictures are in `test-shots` on the `builds` branch, next to the JAR. Use them to see a visual change before the user does.
+- https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-76-iron-squire
 
 ## Momentum throw: implemented in alpha.64
 - Release starts from the exact spin angle and angular velocity and accelerates into the projectile tumble.
@@ -64,7 +65,7 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - It needs `Willpower.advanced` and Armament switched on from the start of the charge until release. Losing Armament mid-charge cancels the throw at no extra cost. Without Advanced Armament a mace is a plain vanilla mace.
 - Armament drains while charging, on top of the 5-15 s launch cost.
 - Throws ignore Protection enchantments (`bypasses_enchantments`). Armour, Resistance and shields still work. One third damage to players is unchanged, and so is damage to mobs.
-- **How it is earned is undecided**: nothing in survival grants it. The Training Knot includes it. `/haki advanced` (operators) toggles it on an awakened player, to test real costs. Call `Willpower.setAdvanced(p,true)` from the eventual unlock.
+- **How it is earned**: four steps, see alpha.76. Only the first exists, so nothing in survival grants it yet. The Training Knot includes it. `/haki advanced` (operators) toggles it on an awakened player, to test real costs. Call `Willpower.setAdvanced(p,true)` from the eventual unlock.
 
 ## alpha.71 (same branch): mace badge on the HUD
 - Design approved by the user: 10x10 badge on the bottom-right corner of the sword frame, in the frame's own colours. An earlier, larger version with bright red and yellow borders was rejected.
@@ -87,7 +88,25 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 ## alpha.75 (same branch)
 - Fixed: the right edge of the Conqueror's bar (columns 66-67 of `status.png`) was missing since the alpha.72 crown.
 
+## alpha.76 (branch `alpha-76-iron-squire`): the Iron Squire, step 1 of 4 to Advanced Armament
+Designed with the user in chat and approved there.
+- **Iron Squire**: a training dummy, based on real medieval pells. Item, recipe (string, iron, string / stick, hay bale, stick / leather, any log, leather), entity `Squire`, renderer `SquireRenderer`. Its boxes in `SquireShape` were exported from the approved design. Not a living entity on purpose: hits on it neither cost nor charge Haki. Sneak + hit picks it up.
+- **Trigger**: Armament on and at 100%, standing on the ground, then hit it. Anything else is an ordinary thump.
+- **Punch**: `PunchPose` holds all timing, poses and camera shots as plain numbers (`PunchCheck` tests them); `PunchScene` draws it. 69 ticks: pull out, wind-up, silent hold, haymaker, freeze, bass and shockwaves, aftermath, back to first person. The player cannot move or be hurt. Camera angle, distance, helm, ring break-up and pitch vary a little each time.
+- **Shockwaves**: the mace's `PressureRing` grid in black and muted purple, three in a row **out of the Squire's back**. The user wants stepped edges, no roundness, nothing 3D, no cubes breaking off and no lightning here. Rejected on the way: red lightning, a phantom fist, smoke, a fine-grained ring.
+- **Progress**: `Trial.STEPS` (attachment `haki:advanced_steps`), one bit per step, saved with the player and kept after death. Saved when the punch lands, which also empties the meter. It can be replayed at 100%, without a pop-up or progress. All four bits call `Willpower.setAdvanced`.
+- **Pop-up**: `QuarterPopup`, above the hotbar, same width, in the HUD's frame.
+- **Testing**: with the Training Knot the punch and the pop-up play every time and nothing is saved. `/haki reset` (operators) forgets the steps.
+- **Normal Armament is now black with muted dark purple and no lightning**: arm sheets `haki_normal_arm_ink.png` and `haki_normal_slim_ink.png`, whole skin pixels, same timing. The red look with lightning belongs to Advanced and is drawn only for players who have really earned it (`Willpower.mastered`), not for Training Knot carriers. Its art is untouched; see `HAKI_VFX.md`.
+- Sounds come from `tools/sfx/squire.py`.
+
+### Decided but not built
+- The other three steps are **suggestions the user has seen, not yet approved**: 2/4 take a Ravager's hit with Armament on and kill it before the meter runs out; 3/4 beat 10 hostile mobs on one full meter; 4/4 fall 10+ blocks and land a mace smash with full Haki on an enemy with 100+ health.
+- Suggested extra reward: fully charged hits reach one block further. Also not approved yet.
+- Normal hits (cuts, punches, criticals, guards) still use the red lightning. The user wants them redone later, without lightning.
+
 ## Still to check in game
+- alpha.76: how the punch feels at full speed, its loudness, left-handed players, a second player watching, and the scene in tight spaces.
 - alpha.74: meter dropping once per hit, and a throw surviving hits while charging.
 - alpha.72: the crown filling smoothly, emptying after a cast, and staying grey while locked.
 - alpha.70: throw refused with Armament off, cancelled when it runs out mid-charge, and damage against Protection IV.
@@ -103,4 +122,4 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User tests the alpha.75 JAR, then decides how Advanced Armament is earned.
+User plays the alpha.76 JAR. Then: redo the normal hit effects without lightning, and agree steps 2 to 4.

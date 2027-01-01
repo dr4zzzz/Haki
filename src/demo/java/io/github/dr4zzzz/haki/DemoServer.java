@@ -11,7 +11,7 @@ import net.minecraft.util.math.Vec3d;
 /** Build server only. Sets up a yard, plays the punch for real and checks what the server remembers. */
 public final class DemoServer implements ModInitializer {
     static volatile String stage="";
-    private int n;
+    private int n, began=-1, second=-1;
     private Squire squire;
     private boolean failed;
 
@@ -43,7 +43,23 @@ public final class DemoServer implements ModInitializer {
             squire=new Squire(Squire.TYPE,s.getOverworld());
             squire.refreshPositionAndAngles(.5,-60,.5,0,0);
             check(s.getOverworld().spawnEntity(squire),"the Iron Squire stands");
-            check(s.getRecipeManager().get(net.minecraft.util.Identifier.of("haki","iron_squire")).isPresent(),"the recipe loads");
+            var S=new ItemStack(Items.STRING); var T=new ItemStack(Items.STICK); var L=new ItemStack(Items.LEATHER);
+            var grid=net.minecraft.recipe.input.CraftingRecipeInput.create(3,3,java.util.List.of(S,new ItemStack(Items.IRON_INGOT),S,T,new ItemStack(Items.HAY_BLOCK),T,L,new ItemStack(Items.SPRUCE_LOG),L));
+            var made=s.getRecipeManager().getFirstMatch(net.minecraft.recipe.RecipeType.CRAFTING,grid,s.getOverworld());
+            check(made.isPresent() && made.get().value().craft(grid,s.getRegistryManager()).isOf(Squire.Place.ITEM),"crafting makes an Iron Squire");
+        }
+        if (n==60) { // Place one by hand and pick it up again.
+            var ground=new net.minecraft.util.math.BlockPos(5,-61,5);
+            var stack=new ItemStack(Squire.Place.ITEM);
+            stack.useOnBlock(new ItemUsageContext(s.getOverworld(),p,Hand.MAIN_HAND,stack,new net.minecraft.util.hit.BlockHitResult(
+                    Vec3d.ofCenter(ground).add(0,.5,0),net.minecraft.util.math.Direction.UP,ground,false)));
+            var near=s.getOverworld().getEntitiesByClass(Squire.class,new net.minecraft.util.math.Box(ground).expand(2),e -> true);
+            check(near.size()==1 && stack.isEmpty(),"the item places a Squire and is used up");
+            p.setSneaking(true);
+            if (!near.isEmpty()) Trial.hit(p,near.get(0));
+            p.setSneaking(false);
+            check(!near.isEmpty() && near.get(0).isRemoved() && !s.getOverworld().getEntitiesByClass(net.minecraft.entity.ItemEntity.class,
+                    new net.minecraft.util.math.Box(ground).expand(2),e -> e.getStack().isOf(Squire.Place.ITEM)).isEmpty(),"sneak and hit gives it back");
         }
         if (n==70) {
             Trial.hit(p,squire);
@@ -51,45 +67,51 @@ public final class DemoServer implements ModInitializer {
             Willpower.awaken(p);
             check(!Willpower.mastered(p) && Trial.steps(p)==0,"a fresh player has no steps");
         }
-        if (n==100) { run(s,"tick rate 5"); stage="coat"; Armament.start(p); }
-        if (n==128) {
+        if (n==100) { run(s,"tp @a 4.5 -60 5.5 0 4","tick rate 5"); stage="coat"; }
+        if (n==103) Armament.start(p);
+        if (n==134) {
+            run(s,"tp @a 0.5 -60 3.4 180 12");
             stage="";
             Willpower.setArm(p,Willpower.CAP/2);
             Trial.hit(p,squire);
             check(!Trial.busy(p),"half a meter does nothing special");
             Willpower.setArm(p,Willpower.CAP);
         }
-        if (n==134) {
-            stage="punch";
-            Trial.hit(p,squire);
-            check(Trial.busy(p),"full, active Armament starts the punch");
+        if (n==142) stage="punch"; // The client now left-clicks whatever its crosshair is on.
+        if (n>142 && began<0) {
+            if (Trial.busy(p)) { began=n; check(true,"a real left click with full, active Armament starts the punch"); }
+            else if (n>190) { check(false,"the click did not start the punch"); began=n; }
         }
-        if (n==134+PunchPose.HIT-4) check(Trial.steps(p)==0 && Willpower.arm(p)==Willpower.CAP,"nothing is spent before it lands");
-        if (n==134+20) {
+        int t=began<0 ? -1 : n-began;
+        if (t==20) {
             float health=p.getHealth();
             p.damage(p.getDamageSources().generic(),4);
             check(p.getHealth()==health,"the puncher cannot be hurt");
+            check(Trial.steps(p)==0 && Willpower.arm(p)==Willpower.CAP,"nothing is spent before it lands");
         }
-        if (n==134+PunchPose.HIT+4) {
+        if (t==PunchPose.HIT+5) {
             check(Trial.steps(p)==Trial.SQUIRE,"the step is saved");
             check(Willpower.arm(p)==0 && !Armament.active(p),"the meter is empty and Armament is off");
             check(squire.printed(),"the knuckle print stays");
         }
-        if (n==134+PunchPose.END+45) {
+        if (t==PunchPose.END+60) {
             check(!Trial.busy(p),"control is back");
             stage="again";
+            run(s,"tick rate 20");
             Willpower.setArm(p,Willpower.CAP);
             Armament.start(p);
         }
-        if (n==134+PunchPose.END+50) { run(s,"tick rate 20"); Trial.hit(p,squire); check(Trial.busy(p),"it can be replayed"); }
-        if (n==134+2*PunchPose.END+60) {
+        if (t==PunchPose.END+70) { Trial.hit(p,squire); check(Trial.busy(p),"it can be replayed"); }
+        if (t==2*PunchPose.END+90) {
             check(Trial.steps(p)==Trial.SQUIRE && !DemoClient.popped(),"a replay gives no second step and no pop-up");
+            var saved=new net.minecraft.nbt.NbtCompound();
+            p.writeNbt(saved);
+            check(saved.toString().contains("haki:advanced_steps"),"the step is in the player's save file");
             stage="dead";
             run(s,"kill @a");
         }
-        if (n==134+2*PunchPose.END+120) {
+        if (t==2*PunchPose.END+160) {
             check(p.isAlive() && Trial.steps(p)==Trial.SQUIRE,"the step survives death");
-            p.getInventory().insertStack(new ItemStack(Squire.Place.ITEM));
             System.out.println(failed ? "DEMO ENDED WITH FAILURES" : "DEMO PASSED");
             stage="end";
         }

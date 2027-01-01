@@ -20,6 +20,11 @@ abstract class HotbarMixin {
                             ItemStack stack,int seed,CallbackInfo ci) {
         if (SkyView.away(stack)) ci.cancel();
     }
+    /** Nothing but the picture while the punch plays. The pop-up needs the HUD back for the last second. */
+    @Inject(method="render",at=@At("HEAD"),cancellable=true)
+    private void haki$cinema(DrawContext draw,RenderTickCounter ticks,CallbackInfo ci) {
+        if (io.github.dr4zzzz.haki.PunchScene.cinema()) ci.cancel();
+    }
     @Inject(method="renderCrosshair",at=@At("HEAD"),cancellable=true)
     private void haki$noCrosshair(DrawContext draw,RenderTickCounter ticks,CallbackInfo ci) {
         if (io.github.dr4zzzz.haki.PunchScene.playing(net.minecraft.client.MinecraftClient.getInstance().player)) ci.cancel();

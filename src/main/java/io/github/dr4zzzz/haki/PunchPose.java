@@ -119,7 +119,7 @@ final class PunchPose {
             return new Shot(66+30*k,21+9*k+s,24+12*k,0,17+s*.8+2*k,-6-16*k,50,false);
         }
         double s=Math.min(t,BACK)-SETTLE;
-        return new Shot(31-.3*s,27,38-.2*s,0,16.5,1,43,false);
+        return new Shot(31-.3*s,27,38-.2*s,0,17.2,1,48,false);
     }
 
     /** Shockwaves leave the back one after another: tick, distance behind, full radius in blocks. */
