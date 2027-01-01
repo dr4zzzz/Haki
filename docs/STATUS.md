@@ -6,7 +6,7 @@
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
-- Version `0.1.0-alpha.72-crown`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
+- Version `0.1.0-alpha.73-knot`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
 - https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-69-balance
 
 ## Momentum throw: implemented in alpha.64
@@ -75,9 +75,11 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - The crown is unsaturated at 0% and gains colour from the bottom with the Conqueror's meter, held back by any cooldown, so it is fully gold only when charged and off cooldown. No jewels and no shading. Replaces the old crown in `status.png`, which is no longer drawn.
 - User rule: always send a reference image and wait for a yes before publishing any visual change.
 
+## alpha.73 (same branch): animated knot marks Advanced Armament
+- User decision: the HUD knot (`knot_flow.png`) animates all the time once Advanced Armament is unlocked and never before. Full meters no longer trigger it. This replaces the alpha.71 mace badge, which is removed.
+
 ## Still to check in game
 - alpha.72: the crown filling smoothly, emptying after a cast, and staying grey while locked.
-- alpha.71: the badge in all four states and at several GUI scales.
 - alpha.70: throw refused with Armament off, cancelled when it runs out mid-charge, and damage against Protection IV.
 - alpha.69: everything above; none of it has been played. Especially shield timing and offhand use.
 - alpha.68: frame look on real mobs, and that frames do not hitch on slower graphics cards.
@@ -91,4 +93,4 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User tests the alpha.72 JAR, then decides how Advanced Armament is earned.
+User tests the alpha.73 JAR, then decides how Advanced Armament is earned.

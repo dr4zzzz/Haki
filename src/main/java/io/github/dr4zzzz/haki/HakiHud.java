@@ -62,7 +62,7 @@ final class HakiHud {
             }
             if (recovery>0) recovery--;
             if (!practice && Coating.active(p) && armTicks>0) armTicks--;
-            flowTick=full() ? (flowTick+1)%42 : -1;
+            flowTick=advanced() ? (flowTick+1)%42 : -1;
             if (!KnotView.closing(p)) {
                 fill=advance(fill,practice ? Haki.MAX : Math.max(0,charge));
                 armFill=advance(armFill,practice ? Willpower.CAP : armTicks);
@@ -78,10 +78,6 @@ final class HakiHud {
         p.playSound(SoundEvents.ENTITY_PLAYER_LEVELUP,.36f,1.18f);
         p.sendMessage(Text.literal(practice ? "Training preview  •  " : "Haki awakened  •  ")
                 .append(toggle.getBoundKeyLocalizedText()).append("  Toggle HUD"),true);
-    }
-
-    private static boolean full() {
-        return practice || armTicks>=Willpower.CAP || charge>=Haki.MAX;
     }
 
     private static void render(DrawContext d,float dt) {
@@ -108,7 +104,7 @@ final class HakiHud {
         crown(d,MathHelper.clamp(gold,0,1));
         meter(d,28,practice || armTicks>=Willpower.CAP ? Willpower.CAP : armFill,Willpower.CAP);
         meter(d,62,practice || charge>=Haki.MAX ? Haki.MAX : fill,Haki.MAX);
-        if (full()) {
+        if (advanced()) { // The wave running through the rope marks Advanced Armament.
             int frame=Math.max(0,flowTick);
             d.drawTexture(FLOW,39,4,0f,16f*frame,16,16,16,672);
             // The HUD rope extends two pixels beyond each end of the item sprite.
@@ -145,10 +141,6 @@ final class HakiHud {
                 cost>0 ? HOT : PALE);
         plaque(d,81,!crowned ? "---" : practice ? "100%" : recovery>0 ? MathHelper.ceil(recovery/20f)+"s" : Math.max(0,charge)+"%",
                 crowned && !practice && recovery>0 ? HOT : PALE);
-        if (advanced()) {
-            boolean able=Coating.active(p) && (practice || armTicks>=Balance.MACE_TAP);
-            badge(d,able ? MACE_READY : MACE_DIM,able && SkyView.charging()>=1 ? beat : 0);
-        }
         RenderSystem.setShaderColor(tint[0],tint[1],tint[2],tint[3]);
         m.pop();
     }
@@ -182,31 +174,6 @@ final class HakiHud {
             case '8' -> 075757; case '9' -> 075717; case '-' -> 000700; case 's' -> 000326;
             case '%' -> 051245; default -> 0;
         };
-    }
-    // Advanced Armament: a small copy of the icon frames on the corner of the sword's.
-    // Colours follow the letters k a b c d h n: outline, four head shades, handle, grip.
-    private static final String[] MACE={"..kkk.",".kabck",".kbcdk",".hcdk.","hnkk..","n....."};
-    private static final int[] MACE_READY={0x14141c,0xced4de,0x969dac,0x6c7282,0x4a4e5c,0xd6b286,0x3e2a18},
-            MACE_DIM={0x3e2a18,0xb8946c,0xa5825f,0x967453,0x6c4c2f,0x967453,0x3e2a18},
-            MACE_FULL={0x3a0409,0xffe2b0,0xff8054,0xe83430,0xa81420,0xd6b286,0x3e2a18};
-    private static void badge(DrawContext d,int[] colours,float glow) {
-        int x=17, y=16, n=10;
-        d.fill(x+1,y,x+n-1,y+n,0xffaf8d2d);
-        d.fill(x,y+1,x+n,y+n-1,0xffaf8d2d);
-        d.fill(x+1,y,x+n-1,y+1,0xffbc982d);
-        d.fill(x,y+1,x+1,y+5,0xffbc982d);
-        d.fill(x+1,y+n-1,x+n-1,y+n,0xffa47a00);
-        d.fill(x+n-1,y+5,x+n,y+n-1,0xffa47a00);
-        d.fill(x+1,y+1,x+n-1,y+n-1,0xff3a0409);
-        d.fill(x+2,y+2,x+n-2,y+n-2,0xff7f5a38);
-        for (int row=0;row<6;row++) for (int col=0;col<6;col++) {
-            int i="kabcdhn".indexOf(MACE[row].charAt(col));
-            if (i<0) continue;
-            int px=x+2+col, py=y+2+row;
-            d.fill(px,py,px+1,py+1,0xff000000|colours[i]);
-            int hot=(int)(255*glow);
-            if (hot>3) d.fill(px,py,px+1,py+1,(hot<<24)|MACE_FULL[i]);
-        }
     }
     /** A small brass plate below an icon, built from the colours of the supplied frame. */
     private static void plaque(DrawContext d,int centre,String text,int ink) {
