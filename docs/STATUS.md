@@ -6,7 +6,7 @@
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
-- Version `0.1.0-alpha.70-advanced-armament`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
+- Version `0.1.0-alpha.71-mace-badge`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
 - https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-69-balance
 
 ## Momentum throw: implemented in alpha.64
@@ -66,7 +66,12 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - Throws ignore Protection enchantments (`bypasses_enchantments`). Armour, Resistance and shields still work. One third damage to players is unchanged, and so is damage to mobs.
 - **How it is earned is undecided**: nothing in survival grants it. The Training Knot includes it. `/haki advanced` (operators) toggles it on an awakened player, to test real costs. Call `Willpower.setAdvanced(p,true)` from the eventual unlock.
 
+## alpha.71 (same branch): mace badge on the HUD
+- Design approved by the user: 10x10 badge on the bottom-right corner of the sword frame, in the frame's own colours. An earlier, larger version with bright red and yellow borders was rejected.
+- Hidden without Advanced Armament; rope-coloured when Armament is off or under 5 s; steel when a throw is possible; the head pulses red at full charge. Drawn by `HakiHud.badge`.
+
 ## Still to check in game
+- alpha.71: the badge in all four states and at several GUI scales.
 - alpha.70: throw refused with Armament off, cancelled when it runs out mid-charge, and damage against Protection IV.
 - alpha.69: everything above; none of it has been played. Especially shield timing and offhand use.
 - alpha.68: frame look on real mobs, and that frames do not hitch on slower graphics cards.
@@ -80,4 +85,4 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User tests the alpha.70 JAR, then decides how Advanced Armament is earned.
+User tests the alpha.71 JAR, then decides how Advanced Armament is earned.

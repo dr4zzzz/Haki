@@ -148,6 +148,10 @@ final class HakiHud {
                 cost>0 ? HOT : PALE);
         plaque(d,81,!crowned ? "---" : practice ? "100%" : recovery>0 ? MathHelper.ceil(recovery/20f)+"s" : Math.max(0,charge)+"%",
                 crowned && !practice && recovery>0 ? HOT : PALE);
+        if (advanced()) {
+            boolean able=Coating.active(p) && (practice || armTicks>=Balance.MACE_TAP);
+            badge(d,able ? MACE_READY : MACE_DIM,able && SkyView.charging()>=1 ? beat : 0);
+        }
         boolean ready=(practice || (charge==Haki.MAX && recovery==0))
                 && !Ritual.locked(p) && p.isOnGround() && !p.hasVehicle()
                 && !p.isSneaking() && !p.isSleeping() && !p.isSwimming()
@@ -179,6 +183,31 @@ final class HakiHud {
             case '8' -> 075757; case '9' -> 075717; case '-' -> 000700; case 's' -> 000326;
             case '%' -> 051245; default -> 0;
         };
+    }
+    // Advanced Armament: a small copy of the icon frames on the corner of the sword's.
+    // Colours follow the letters k a b c d h n: outline, four head shades, handle, grip.
+    private static final String[] MACE={"..kkk.",".kabck",".kbcdk",".hcdk.","hnkk..","n....."};
+    private static final int[] MACE_READY={0x14141c,0xced4de,0x969dac,0x6c7282,0x4a4e5c,0xd6b286,0x3e2a18},
+            MACE_DIM={0x3e2a18,0xb8946c,0xa5825f,0x967453,0x6c4c2f,0x967453,0x3e2a18},
+            MACE_FULL={0x3a0409,0xffe2b0,0xff8054,0xe83430,0xa81420,0xd6b286,0x3e2a18};
+    private static void badge(DrawContext d,int[] colours,float glow) {
+        int x=17, y=16, n=10;
+        d.fill(x+1,y,x+n-1,y+n,0xffaf8d2d);
+        d.fill(x,y+1,x+n,y+n-1,0xffaf8d2d);
+        d.fill(x+1,y,x+n-1,y+1,0xffbc982d);
+        d.fill(x,y+1,x+1,y+5,0xffbc982d);
+        d.fill(x+1,y+n-1,x+n-1,y+n,0xffa47a00);
+        d.fill(x+n-1,y+5,x+n,y+n-1,0xffa47a00);
+        d.fill(x+1,y+1,x+n-1,y+n-1,0xff3a0409);
+        d.fill(x+2,y+2,x+n-2,y+n-2,0xff7f5a38);
+        for (int row=0;row<6;row++) for (int col=0;col<6;col++) {
+            int i="kabcdhn".indexOf(MACE[row].charAt(col));
+            if (i<0) continue;
+            int px=x+2+col, py=y+2+row;
+            d.fill(px,py,px+1,py+1,0xff000000|colours[i]);
+            int hot=(int)(255*glow);
+            if (hot>3) d.fill(px,py,px+1,py+1,(hot<<24)|MACE_FULL[i]);
+        }
     }
     /** A small brass plate below an icon, built from the colours of the supplied frame. */
     private static void plaque(DrawContext d,int centre,String text,int ink) {
