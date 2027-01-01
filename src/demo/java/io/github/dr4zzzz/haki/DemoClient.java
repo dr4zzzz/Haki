@@ -47,7 +47,12 @@ public final class DemoClient implements ClientModInitializer {
         });
     }
 
+    private static boolean vanished;
     private static void frame(MinecraftClient mc,float delta) {
+        if (PunchScene.cinema() && PunchScene.age()>=PunchPose.WIND && PunchScene.hidden(mc.player,delta) && !vanished) {
+            vanished=true;
+            System.out.println("DEMO FAILED: the player vanishes in the middle of the scene");
+        }
         if (!stage.equals("coat") && !stage.equals("punch") || mc.world==null) return;
         double t=clock-since+delta;
         if (t-last<.45 || t>130) return;

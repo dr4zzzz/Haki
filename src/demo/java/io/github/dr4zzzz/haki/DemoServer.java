@@ -92,7 +92,7 @@ public final class DemoServer implements ModInitializer {
         if (t==PunchPose.HIT+5) {
             check(Trial.steps(p)==Trial.SQUIRE,"the step is saved");
             check(Willpower.arm(p)==0 && !Armament.active(p),"the meter is empty and Armament is off");
-            check(squire.printed(),"the knuckle print stays");
+            check(squire.struck(),"the helm stays crooked");
         }
         if (t==PunchPose.END+60) {
             check(!Trial.busy(p),"control is back");

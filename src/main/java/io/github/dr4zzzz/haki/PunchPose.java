@@ -107,16 +107,12 @@ final class PunchPose {
             double[] f=fist(at(t,distance));
             return new Shot(f[0]+8.5,f[1]+1.5,f[2]+12.5,-3,19,14,52,true);
         }
-        if (t<HIT) return new Shot(54,19,40,0,16.5,13,50,false);
-        if (t<BOOM) {
-            double j=(t-HIT<1 ? .5 : t-HIT<2 ? -.4 : .3);
-            return new Shot(33,21+j,22,-1,18.3+j,8,50,false);
-        }
         if (t<SETTLE) {
-            double b=t-BOOM, k=ease(b/6);
+            // One unbroken shot from the swing to the last ring. It holds still for the hit, then pulls back.
+            double b=Math.max(0,t-BOOM), k=ease(b/8);
             int i=Math.min(7,(int)b);
             double s=SHAKE[i]+(SHAKE[i+1]-SHAKE[i])*(Math.min(b,8)-i);
-            return new Shot(66+30*k,21+9*k+s,24+12*k,0,17+s*.8+2*k,-6-16*k,50,false);
+            return new Shot(54+42*k,19+11*k+s,40-4*k,0,16.5+2.5*k+s*.8,13-35*k,50,false);
         }
         double s=Math.min(t,BACK)-SETTLE;
         return new Shot(31-.3*s,27,38-.2*s,0,17.2,1,48,false);

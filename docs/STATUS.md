@@ -6,7 +6,7 @@
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
-- Version `0.1.0-alpha.76-iron-squire`: see the newest run for branch `alpha-76-iron-squire`.
+- Version `0.1.0-alpha.77-clean-punch`: see the newest run for branch `alpha-76-iron-squire`.
 - Every run now also **plays the game**: `src/demo` starts a real client, crafts, places and left-clicks the Iron Squire, checks what the server saved and photographs the coating and the whole punch. None of it goes into the JAR. The pictures are in `test-shots` on the `builds` branch, next to the JAR. Use them to see a visual change before the user does.
 - https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-76-iron-squire
 
@@ -105,6 +105,12 @@ Designed with the user in chat and approved there.
 - Suggested extra reward: fully charged hits reach one block further. Also not approved yet.
 - Normal hits (cuts, punches, criticals, guards) still use the red lightning. The user wants them redone later, without lightning.
 
+## alpha.77 (same branch): after the user's first play of alpha.76
+- Removed for good, at the user's request: the glint on the fist, the glint on the chest and the knuckle print on the Squire. Do not bring them back. The helm still stays crooked after a punch (`Squire.struck`).
+- The close-up at the moment of impact is gone. It lasted three ticks and read as a stray frame. Swing, hit and shockwaves are now one unbroken shot; `PunchCheck` fails if the camera ever cuts around the hit again.
+- Fixed: at a high field of view the player turned invisible in the middle of the scene. `PunchScene.hidden` now only acts at the very start and end.
+- The scene brings its own field of view (`LensMixin`), so it is framed the same for every setting.
+
 ## Still to check in game
 - alpha.76: how the punch feels at full speed, its loudness, left-handed players, a second player watching, and the scene in tight spaces.
 - alpha.74: meter dropping once per hit, and a throw surviving hits while charging.
@@ -122,4 +128,4 @@ Designed with the user in chat and approved there.
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User plays the alpha.76 JAR. Then: redo the normal hit effects without lightning, and agree steps 2 to 4.
+User plays the alpha.77 JAR. Then: redo the normal hit effects without lightning, and agree steps 2 to 4.

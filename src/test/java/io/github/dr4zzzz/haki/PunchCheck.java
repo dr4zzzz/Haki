@@ -48,6 +48,18 @@ public final class PunchCheck {
             max=Math.max(max,l); prev=l;
         }
         check(max>30 && Math.abs(prev)<1.5,"Squire slams back and comes to rest: "+max+" "+prev);
+        // The camera may only cut into the hold, into the swing and into the aftermath. Never around the hit.
+        PunchPose.Shot was=null;
+        for (double t=PunchPose.WIND;t<PunchPose.BACK;t+=.05) {
+            var s=PunchPose.shot(t,42);
+            if (was!=null) {
+                double d=Math.hypot(s.ex()-was.ex(),Math.hypot(s.ey()-was.ey(),s.ez()-was.ez()));
+                boolean cut=false;
+                for (int c : new int[]{PunchPose.HOLD,PunchPose.SWING,PunchPose.SETTLE}) cut|=Math.abs(t-c)<.051;
+                check(cut || d<1,"camera jumps "+d+" at "+t);
+            }
+            was=s;
+        }
         System.out.println("PunchCheck passed");
     }
 }

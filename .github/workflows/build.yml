@@ -25,7 +25,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 webp > /dev/null
           mkdir -p demo/saves && cp -r run/world demo/saves/demo
-          printf '%s\n' onboardAccessibility:false tutorialStep:none pauseOnLostFocus:false renderDistance:5 simulationDistance:5 guiScale:2 soundCategory_master:0.0 maxFps:60 enableVsync:false 'graphicsMode:0' narrator:0 > demo/options.txt
+          printf '%s\n' onboardAccessibility:false tutorialStep:none pauseOnLostFocus:false renderDistance:5 simulationDistance:5 guiScale:2 soundCategory_master:0.0 maxFps:60 fov:0.75 enableVsync:false 'graphicsMode:0' narrator:0 > demo/options.txt
           LIBGL_ALWAYS_SOFTWARE=1 timeout 780 xvfb-run -a -s '-screen 0 1280x720x24' \
             ./gradlew runDemoClient --args='--quickPlaySingleplayer demo --width 960 --height 540 --username Jon10' > client.log 2>&1 || true
           grep -E 'DEMO|Mixin apply|InvalidInjection|Exception|crash' client.log | head -n 60 || true

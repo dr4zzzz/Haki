@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'io.github.dr4zzzz'
-version = '0.1.0-alpha.76-iron-squire'
+version = '0.1.0-alpha.77-clean-punch'
 
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.1'

@@ -19,7 +19,8 @@ import net.minecraft.world.event.GameEvent;
 
 /** The Iron Squire, a training dummy. Not a living thing: hitting it never costs or charges Haki. */
 public final class Squire extends Entity {
-    private static final TrackedData<Boolean> PRINT=DataTracker.registerData(Squire.class,TrackedDataHandlerRegistry.BOOLEAN);
+    /** Has taken a full punch. Its helm stays crooked. */
+    private static final TrackedData<Boolean> STRUCK=DataTracker.registerData(Squire.class,TrackedDataHandlerRegistry.BOOLEAN);
     static final EntityType<Squire> TYPE=EntityType.Builder.<Squire>create(Squire::new,SpawnGroup.MISC)
             .dimensions(.9f,2.1f).maxTrackingRange(10).trackingTickInterval(5).build();
     /** Entity statuses from here on carry one of sixteen hit directions. */
@@ -30,11 +31,11 @@ public final class Squire extends Entity {
 
     public Squire(EntityType<? extends Squire> type,World world) { super(type,world); }
 
-    @Override protected void initDataTracker(DataTracker.Builder data) { data.add(PRINT,false); }
-    @Override protected void readCustomDataFromNbt(NbtCompound nbt) { dataTracker.set(PRINT,nbt.getBoolean("Print")); }
-    @Override protected void writeCustomDataToNbt(NbtCompound nbt) { nbt.putBoolean("Print",printed()); }
-    boolean printed() { return dataTracker.get(PRINT); }
-    void print() { dataTracker.set(PRINT,true); }
+    @Override protected void initDataTracker(DataTracker.Builder data) { data.add(STRUCK,false); }
+    @Override protected void readCustomDataFromNbt(NbtCompound nbt) { dataTracker.set(STRUCK,nbt.getBoolean("Struck") || nbt.getBoolean("Print")); }
+    @Override protected void writeCustomDataToNbt(NbtCompound nbt) { nbt.putBoolean("Struck",struck()); }
+    boolean struck() { return dataTracker.get(STRUCK); }
+    void strike() { dataTracker.set(STRUCK,true); }
 
     @Override protected double getGravity() { return .04; }
     @Override public boolean canHit() { return !isRemoved(); }

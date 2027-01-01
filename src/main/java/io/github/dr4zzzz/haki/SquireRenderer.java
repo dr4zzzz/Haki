@@ -20,15 +20,13 @@ final class SquireRenderer extends EntityRenderer<Squire> {
     public void render(Squire s,float yaw,float delta,MatrixStack m,VertexConsumerProvider buffers,int light) {
         var scene=PunchScene.of(s);
         float face=MathHelper.lerpAngleDegrees(delta,s.prevYaw,s.getYaw());
-        boolean print=s.printed();
         // After the punch the helm stays slightly crooked.
-        double lean=0,sway=0,lift=0,tip=0,turn=print ? 12 : 0,tilt=print ? -3 : 0;
+        double lean=0,sway=0,lift=0,tip=0,turn=s.struck() ? 12 : 0,tilt=s.struck() ? -3 : 0;
         if (scene!=null) {
             double t=scene.time(delta), b=t-PunchPose.BOOM;
             face=MathHelper.lerpAngleDegrees((float)PunchPose.ease(t/PunchPose.WIND),scene.squireYaw,scene.yaw+180);
             lean=PunchPose.lean(t);
-            print=scene.printed || t>=PunchPose.HIT;
-            if (!scene.printed) turn=tilt=0;
+            if (!scene.struck) turn=tilt=0;
             if (t>=PunchPose.WIND && t<PunchPose.HOLD) sway=.5*Math.sin(t*5.1)*PunchPose.ease((t-PunchPose.WIND)/15);
             if (b>=0) {
                 double back=PunchPose.ease((t-PunchPose.SETTLE)/9);
@@ -55,7 +53,6 @@ final class SquireRenderer extends EntityRenderer<Squire> {
         m.translate(0,-3/16f,0);
         group(SquireShape.BODY,m,out,light);
         group(SquireShape.HEAD,m,out,light);
-        if (print) group(SquireShape.PRINT,m,out,light);
         m.translate(0,(28+lift)/16,-Math.min(.5,lift*.4)/16);
         m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((float)tip));
         m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees((float)turn));

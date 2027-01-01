@@ -26,7 +26,7 @@ public final class PunchScene {
 
     final int user, squire, start;
     final float yaw, squireYaw;
-    final boolean printed, mirror;
+    final boolean struck, mirror;
     final Vec3d feet, base, forward, right;
     final double distance;
     /** Small differences between two plays of the same scene. */
@@ -41,7 +41,7 @@ public final class PunchScene {
         start=clock;
         this.yaw=yaw;
         squireYaw=s.getYaw();
-        printed=s.printed();
+        struck=s.struck();
         mirror=p.getMainArm()==Arm.LEFT;
         feet=p.getPos();
         base=s.getPos();
@@ -98,6 +98,11 @@ public final class PunchScene {
     public static boolean cinema() {
         var s=local();
         return s!=null && clock-s.start>=1 && clock-s.start<PunchPose.BACK;
+    }
+    /** Ticks since the local scene began, or -1. */
+    static int age() {
+        var s=local();
+        return s==null ? -1 : clock-s.start;
     }
     static PunchScene of(Squire s) {
         for (var scene : playing.values()) if (scene.squire==s.getId()) return scene;
@@ -192,12 +197,25 @@ public final class PunchScene {
     }
     /** The camera starts and ends inside the player's own head. */
     public static boolean hidden(AbstractClientPlayerEntity p,float delta) {
-        var mc=MinecraftClient.getInstance();
         var s=playing.get(p.getId());
-        if (p!=mc.player || s==null) return false;
-        if (s.time(delta)<PunchPose.WIND-.5) return true;
-        Vec3d head=p.getLerpedPos(delta).add(shift(p,delta)).add(0,1.5,0);
-        return mc.gameRenderer.getCamera().getPos().squaredDistanceTo(head)<1.7;
+        if (s==null || p!=MinecraftClient.getInstance().player) return false;
+        double t=s.time(delta);
+        if (t<PunchPose.WIND-.5) return true;
+        if (t<PunchPose.BACK) return false; // Never in the middle of the scene, however close the camera is.
+        Vec3d head=p.getLerpedPos(delta).add(0,1.5,0);
+        return MinecraftClient.getInstance().gameRenderer.getCamera().getPos().squaredDistanceTo(head)<1.7;
+    }
+    /** How much of the picture is still the player's own view: all of it at both ends, none in between. */
+    private static double own(double t) {
+        return t<PunchPose.WIND ? 1-PunchPose.ease(t/PunchPose.WIND)
+                : PunchPose.ease((t-PunchPose.BACK)/(PunchPose.END-PunchPose.BACK-1.0));
+    }
+    /** The scene brings its own lens, so it is framed the same for every field of view setting. */
+    public static double lens(Entity focus,float delta,double fov) {
+        var s=focus==null ? null : playing.get(focus.getId());
+        if (s==null || focus!=MinecraftClient.getInstance().player) return fov;
+        double t=s.time(delta);
+        return MathHelper.lerp(own(t),PunchPose.shot(t,s.distance).fov(),fov);
     }
     /** Cell of the coating sheet during the scene, or PunchPose.NORMAL. */
     static int cell(Entity e) {
@@ -250,15 +268,13 @@ public final class PunchScene {
         if (s==null || focus!=mc.player) return null;
         double t=s.time(delta);
         var shot=PunchPose.shot(t,s.distance);
-        // Composed for a narrower lens: step closer until things are as large as in the design.
-        double lens=Math.tan(Math.toRadians(shot.fov()/2))/Math.tan(Math.toRadians(MathHelper.clamp(mc.options.getFov().getValue(),30,110)/2.0));
         double ex=shot.ex(),ey=shot.ey(),ez=shot.ez(),lx=shot.lx(),ly=shot.ly(),lz=shot.lz();
         double ax=lx,ay=ly,az=lz;
         if (shot.onFist()) {
             double[] f=PunchPose.fist(PunchPose.at(t,s.distance));
             ax=f[0]; ay=f[1]; az=f[2];
         }
-        double k=lens*(shot.onFist() ? 1 : s.far), turn=Math.toRadians(shot.onFist() ? 0 : s.orbit);
+        double k=shot.onFist() ? 1 : s.far, turn=Math.toRadians(shot.onFist() ? 0 : s.orbit);
         double dx=(ex-ax)*k,dy=(ey-ay)*k,dz=(ez-az)*k;
         Vec3d anchor=s.place(ax,ay,az), look=s.place(lx,ly,lz);
         Vec3d at=s.place(ax+dx*Math.cos(turn)+dz*Math.sin(turn),Math.max(ay+dy,2),az-dx*Math.sin(turn)+dz*Math.cos(turn));
@@ -266,7 +282,7 @@ public final class PunchScene {
         if (wall.getType()!=HitResult.Type.MISS) at=wall.getPos().add(anchor.subtract(at).normalize().multiply(.2));
         Vec3d to=look.subtract(at);
         float y=(float)Math.toDegrees(Math.atan2(-to.x,to.z)), x=(float)-Math.toDegrees(Math.atan2(to.y,to.horizontalLength()));
-        double own=t<PunchPose.WIND ? 1-PunchPose.ease(t/PunchPose.WIND) : PunchPose.ease((t-PunchPose.BACK)/(PunchPose.END-PunchPose.BACK-1.0));
+        double own=own(t);
         if (own>0) {
             float fromYaw=t<PunchPose.WIND ? s.viewYaw : yaw, fromPitch=t<PunchPose.WIND ? s.viewPitch : pitch;
             at=at.lerp(eye,own);
@@ -285,28 +301,5 @@ public final class PunchScene {
         var mat=ctx.matrixStack().peek();
         for (double[] r : PunchPose.RINGS)
             PressureRing.dark(mat,ctx.consumers(),place(0,17.5,-r[1]).subtract(eye),forward,t-PunchPose.BOOM-r[0],r[2],peel);
-        if (t>=PunchPose.HOLD+3 && t<PunchPose.SWING) glint(ctx,eye,place(PunchPose.fist(PunchPose.at(t,distance))),7,.13);
-        if (t>=PunchPose.HIT && t<PunchPose.BOOM) glint(ctx,eye,place(PunchPose.TARGET),11,.20);
-    }
-    /** A small stepped cross that faces the camera, drawn just in front of the knuckles. */
-    private static void glint(WorldRenderContext ctx,Vec3d eye,Vec3d at,int n,double pixel) {
-        Vec3d to=at.subtract(eye), ahead=to.normalize();
-        to=to.subtract(ahead.multiply(.20));
-        Vec3d side=ahead.crossProduct(new Vec3d(0,1,0)).normalize(), up=side.crossProduct(ahead);
-        side=side.multiply(pixel/16);
-        up=up.multiply(pixel/16);
-        var out=ctx.consumers().getBuffer(RenderLayer.getEntityCutoutNoCull(Coating.FLECK));
-        var mat=ctx.matrixStack().peek();
-        int half=n/2;
-        bar(mat,out,to,side,up,-half,0,half,0,0xff100a19);
-        bar(mat,out,to,side,up,0,-half,0,half,0xff100a19);
-        Vec3d near=ahead.multiply(-.002);
-        bar(mat,out,to.add(near),side,up,-1,-1,1,1,0xff4e3f66);
-        bar(mat,out,to.add(near.multiply(2)),side,up,0,0,0,0,0xffcbbfd9);
-    }
-    private static void bar(net.minecraft.client.util.math.MatrixStack.Entry mat,VertexConsumer out,Vec3d o,Vec3d side,Vec3d up,
-                            int x0,int y0,int x1,int y1,int color) {
-        Vec3d a=o.add(side.multiply(x0-.5)).add(up.multiply(y0-.5)), w=side.multiply(x1-x0+1), h=up.multiply(y1-y0+1);
-        Dominion.quad(mat,out,a,a.add(w),a.add(w).add(h),a.add(h),color);
     }
 }

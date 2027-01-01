@@ -133,7 +133,7 @@ final class Trial {
         p.fallDistance=0;
         if (p.squaredDistanceTo(s.at)>.01) p.requestTeleport(s.at.x,s.at.y,s.at.z);
         if (age==PunchPose.HIT) {
-            s.squire.print();
+            s.squire.strike();
             if (s.practice) s.show=1; // The Training Knot previews the pop-up and saves nothing.
             else {
                 s.show=earn(p,SQUIRE);
