@@ -16,13 +16,23 @@ final class FloorStrike {
     private final Vec3d origin;
 
     FloorStrike(ClientWorld world,Entity owner,Vec3d point){
+        this(world,owner,point,false);
+    }
+
+    private static final double CRIT_RADIUS=1.65;
+    static FloorStrike critical(ClientWorld world,Entity owner,Vec3d point){
+        return new FloorStrike(world,owner,point,true);
+    }
+
+    private FloorStrike(ClientWorld world,Entity owner,Vec3d point,boolean critical){
         origin=point;
-        var floor=world.raycast(new RaycastContext(point.add(0,.02,0),point.add(0,-64,0),
+        double range=critical?CRIT_RADIUS:4.1;
+        var floor=world.raycast(new RaycastContext(point.add(0,.02,0),point.add(0,critical?-1.5:-64,0),
                 RaycastContext.ShapeType.COLLIDER,RaycastContext.FluidHandling.NONE,owner));
         if(floor.getType()==HitResult.Type.MISS) return;
         double ground=floor.getPos().y;
-        for(int x=MathHelper.floor(point.x-4.1);x<=MathHelper.floor(point.x+4.1);x++)
-            for(int z=MathHelper.floor(point.z-4.1);z<=MathHelper.floor(point.z+4.1);z++){
+        for(int x=MathHelper.floor(point.x-range);x<=MathHelper.floor(point.x+range);x++)
+            for(int z=MathHelper.floor(point.z-range);z<=MathHelper.floor(point.z+range);z++){
                 if(Math.abs(x+.5-point.x)>3.16 && Math.abs(z+.5-point.z)>3.16) continue;
                 column(world,x,z,ground);
             }
@@ -70,6 +80,13 @@ final class FloorStrike {
             layer(mat,out,eye,2.65,-.1,2.65,(int)age,0,.019,HakiPalette.lightning<0?0xffa282a0:0xffdedede);
             layer(mat,out,eye,2.65,-.1,2.65,(int)age,2,.024,HakiPalette.lightning<0?0xffa282a0:0xffdedede);
         }
+    }
+
+    void drawCritical(MatrixStack.Entry mat,VertexConsumerProvider buffers,Vec3d eye,int frame){
+        if(faces.isEmpty())return;
+        var layer=RenderLayer.getEntityCutoutNoCull(HakiPalette.texture(Dominion.texture("fault_crit")));
+        layer(mat,buffers.getBuffer(layer),eye,CRIT_RADIUS,-CRIT_RADIUS,
+                CRIT_RADIUS*2,frame,0,.012,0xffffffff);
     }
 
     // Clip each animation in the same XZ coordinate system for all observers.

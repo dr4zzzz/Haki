@@ -22,37 +22,17 @@ public final class Dominion {
     private static final Identifier WHITE = Identifier.of("haki","textures/entity/fleck.png");
     private static final List<Effect> events = new ArrayList<>();
     private static int clock, localBeat;
-    private record Contact(ClientWorld world,Vec3d pos,int kind,int born,int attacker,Vec3d blade,Vec3d side,Vec3d up,boolean ground,boolean horizontal) {}
-    private static final List<Contact> contacts=new ArrayList<>();
-    private static final int HARDEN=4, BREAK=5;
-    private static void contact(ClientWorld world,Vec3d pos,int kind,int attacker) {
-        if (contacts.size()>=64) contacts.remove(0);
-        boolean ground=(kind & SwordImpact.GROUND)!=0;
-        int swing=kind >>> SwordImpact.SWING_SHIFT;
-        kind &= SwordImpact.KIND_MASK;
-        Vec3d blade=null,side=null,up=null;
-        // Snapshot the swing once. Turning or changing slots cannot drag a slash around.
-        if ((kind==SwordImpact.CUT || kind==SwordImpact.CRIT)
-                && world.getEntityById(attacker) instanceof net.minecraft.entity.LivingEntity user
-                && user.getMainHandStack().isIn(net.minecraft.registry.tag.ItemTags.SWORDS)) {
-            Vec3d forward=user.getRotationVec(1f);
-            Vec3d right=Vec3d.fromPolar(0,user.getYaw()+90);
-            side=right.multiply(user.getMainArm()==net.minecraft.util.Arm.RIGHT?1:-1);
-            up=right.crossProduct(forward).normalize();
-            double reach=Math.max(.78,Math.min(1.52,user.getEyePos().distanceTo(pos)*.68));
-            blade=user.getEyePos().add(forward.multiply(reach)).subtract(up.multiply(.18*reach));
-            side=side.multiply(1.05*reach/44);
-            up=up.multiply(1.05*reach/44);
-            if ((swing & 1)!=0) side=side.multiply(-1);
-        }
-        contacts.add(new Contact(world,pos,kind,clock,attacker,blade,side,up,ground,(swing & 2)!=0));
+    private static final Deque<ArmamentFx> contacts=new ArrayDeque<>();
+    private static void addContact(ArmamentFx contact) {
+        if (contacts.size()>=64) contacts.removeFirst();
+        contacts.addLast(contact);
     }
 
     static void coatingEffect(net.minecraft.entity.Entity user,boolean harden) {
-        if (!(user.getWorld() instanceof ClientWorld world) || user.isInvisible()) return;
-        contact(world,user.getPos().add(0,user.getHeight()*(harden?0.62:0.66),0),
-                harden?HARDEN:BREAK,user.getId());
+        if (user.getWorld() instanceof ClientWorld world && !user.isInvisible())
+            addContact(ArmamentFx.coating(world,user,harden,clock));
     }
+
     // Keep a real 3D source as the shot camera jumps between targets. Only the
     // caster and local rehearsal bypass distance falloff. Observers use world audio.
     private static void hearStrike(Vec3d hit,int beat) {
@@ -157,7 +137,7 @@ public final class Dominion {
             ctx.client().execute(() -> {
                 var world=ctx.client().world;
                 if (world==null) return;
-                contact(world,new Vec3d(hit.x(),hit.y(),hit.z()),hit.kind(),hit.attacker());
+                addContact(ArmamentFx.hit(world,hit,clock));
                 var player=ctx.client().player;
                 if (player!=null && hit.attacker()==player.getId() && (hit.kind() & SwordImpact.KIND_MASK)==SwordImpact.CRIT
                         && Ritual.flash && !Ritual.conquering && java.util.concurrent.ThreadLocalRandom.current().nextInt(100)<ImpactOptions.chance)
@@ -212,7 +192,7 @@ public final class Dominion {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (!client.isPaused()) { clock++; rehearse(client); }
             TargetFrame.tick(client);
-            contacts.removeIf(c -> c.world!=client.world || clock-c.born>=9);
+            contacts.removeIf(c -> c.expired(client.world,clock));
             marks.removeIf(m -> m.world!=client.world || clock-m.start>=4);
             events.removeIf(e -> e.world != client.world || clock >= e.end ||
                     (e.charging() && clock-e.born>100 && e.world.getEntityById(e.id)==null));
@@ -235,7 +215,8 @@ public final class Dominion {
             var entry = ctx.matrixStack().peek();
             var camera = ctx.camera().getPos();
             float dt = ctx.tickCounter().getTickDelta(false);
-            if (!contacts.isEmpty()) renderContacts(ctx.matrixStack(),ctx.consumers(),ctx.world(),camera,dt);
+            for (var contact:contacts)
+                contact.draw(ctx.matrixStack().peek(),ctx.consumers(),ctx.world(),camera,clock,dt);
             if (demo!=null && demo.world==ctx.world() && MinecraftClient.getInstance().player!=null) {
                 float age=clock-demo.start+dt;
                 Vec3d at=demo.pos.subtract(camera);
@@ -629,105 +610,6 @@ public final class Dominion {
     private static void step(MatrixStack.Entry m,VertexConsumer out,Vec3d a,Vec3d b,double width) {
         Vec3d cap=b.subtract(a).normalize().multiply(width);
         line(m,out,a.subtract(cap),b.add(cap),width);
-    }
-
-    // One row per column, from the raised sword hand to the opposite hip.
-    // Bake opaque runs once so the red border and black spine never overlap.
-    private record Run(int x,int low,int high,int ink) {}
-    private static final List<Run> BOLT=makeBolt();
-    private static List<Run> makeBolt() {
-        int[] path={13,12,12,11,10,9,9,8,8,8,9,10,10,8,6,5,4,4,3,2,2,3,4,4,
-                    2,0,-1,-2,-3,-3,-3,-2,-1,-1,-3,-5,-6,-6,-7,-8,-9,-9,-10,-11,-12,-12,-13};
-        int[][] grid=new int[path.length+2][42];
-        for (int x=0;x<path.length;x++) {
-            int y=path[x]+20;
-            int r=x<5 || x>40?0:1;
-            for (int k=-r;k<=r;k++) grid[x+1][y+k]=2;
-            if (x>11 && x<=19) grid[x+1][30+(x-12)/2-(x>16?2:0)]=2;
-            if (x>=26 && x<=34) grid[x+1][18-(x-26)-(x>30?1:0)]=2;
-        }
-        for (int x=1;x<=path.length;x++) for (int y=1;y<41;y++) if (grid[x][y]==2)
-            for (int i=x-1;i<=x+1;i++) for (int j=y-1;j<=y+1;j++)
-                if (grid[i][j]==0) grid[i][j]=1;
-        List<Run> runs=new ArrayList<>();
-        for (int x=0;x<grid.length;x++) for (int y=0;y<42;) {
-            int start=y,ink=grid[x][y++];
-            while (y<42 && grid[x][y]==ink) y++;
-            if (ink!=0) runs.add(new Run(x,start-20,y-20,ink==2?0xff09030b:0xff89132b));
-        }
-        return runs;
-    }
-    private static void cut(MatrixStack.Entry m,VertexConsumer out,Vec3d center,Vec3d side,Vec3d up,float age) {
-        int first=(int)Math.max(0,(age-1.8)*15.4),last=(int)(14+age*21);
-        for (var run:BOLT) {
-            if (run.x<first || run.x>last) continue;
-            Vec3d col=center.add(side.multiply(24.5-run.x));
-            Vec3d next=col.subtract(side);
-            Vec3d low=up.multiply(run.low),high=up.multiply(run.high);
-            quad(m,out,col.add(low),col.add(high),next.add(high),next.add(low),run.ink==0xff89132b?HakiPalette.slash(run.ink):run.ink);
-        }
-    }
-
-    private static final Identifier SWEEP=texture("slash_horizontal");
-    private static void sweep(MatrixStack.Entry m,VertexConsumer out,Vec3d center,Vec3d side,Vec3d up,float age){
-        // Reveal whole texel columns from the leading hand, then erase the tail.
-        int start=(int)Math.max(0,(age-1.8f)*20),end=Math.min(64,(int)(18+age*27));
-        if(start>=end) return;
-        Vec3d a=center.add(side.multiply((32-start)*.78));
-        Vec3d b=center.add(side.multiply((32-end)*.78));
-        Vec3d height=up.multiply(7.8);
-        tile(m,out,a.add(height),b.add(height),b.subtract(height),a.subtract(height),
-                start/64f,0,end/64f,1,HakiPalette.slash(0xff89132b));
-    }
-
-    private static void renderContacts(MatrixStack stack,VertexConsumerProvider buffers,ClientWorld world,
-                                       Vec3d eye,float dt) {
-        for (var c:contacts) {
-            if (c.world!=world || c.pos.squaredDistanceTo(eye)>48*48) continue;
-            Vec3d pos=c.pos.subtract(eye);
-            float time=clock-c.born+dt, life=time/9;
-            int seed=c.born+c.attacker;
-            boolean crit=c.kind==SwordImpact.CRIT;
-            if (c.ground) SkyView.impact(stack.peek(),buffers,pos,time,false);
-            if (c.kind==HARDEN && time<8) {
-                float size=0.44f;
-                stack.push();
-                stack.translate(pos.x,pos.y-size*.62,pos.z);
-                stack.scale(size,size,size);
-                burst(stack.peek(),buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(HakiPalette.texture(BURST))),
-                        Vec3d.ZERO,(int)time,seed);
-                stack.pop();
-            }
-            if(c.blade!=null && c.horizontal){
-                if(time<5) sweep(stack.peek(),buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(SWEEP)),
-                        c.blade.subtract(eye),c.side,c.up,time);
-                continue;
-            }
-            var out=buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
-            if (c.blade!=null && time<5) {
-                Vec3d center=c.blade.subtract(eye);
-                cut(stack.peek(),out,center,c.side,c.up,time);
-            }
-            if (c.kind==SwordImpact.FIST && time<7) {
-                stack.push();
-                stack.translate(pos.x,pos.y,pos.z);
-                stack.scale(.42f,.42f,.42f);
-                shock(stack.peek(),out,Vec3d.ZERO,time,seed);
-                stack.pop();
-            }
-            if (c.blade!=null) continue; // Keep the blade free of radial hit particles.
-            boolean block=c.kind==SwordImpact.BLOCK, breaking=c.kind==BREAK;
-            int count=crit?20:block||breaking?16:9;
-            double extent=(block?1.05:crit?1.24:0.72)*(1-(1-life)*(1-life));
-            for (int i=0;i<count;i++) {
-                double a=seed+i*2.39996,d=extent*(.6+.4*Math.sin(i*17));
-                double y=crit ? .025+extent*Math.abs(Math.sin(2.3*i))*(1-life)
-                        : breaking?.28-life*life*1.25:extent*Math.sin(2.3*i)-.36*life*life;
-                Vec3d at=pos.add(d*Math.cos(a),y,d*Math.sin(a));
-                int color=block && i%3==0?0xffffb051:i%3==1?HakiPalette.accent(0xffda1232):0xff0b050f;
-                shard(stack.peek(),out,at,a+life*4,(breaking?.09:.055)*(1-life),color);
-            }
-        }
     }
 
     private static void burst(MatrixStack.Entry m,VertexConsumer out,Vec3d hit,int frame,int seed) {

@@ -20,7 +20,7 @@ public final class SwordImpact {
     private static final SoundEvent SOUND = SoundEvent.of(ID);
     static final int CUT=0, FIST=1, BLOCK=2, CRIT=3, GROUND=8;
     // Upper bits select a swing shared by every observer. Keep damage flags intact.
-    static final int KIND_MASK=7, SWING_SHIFT=4;
+    static final int KIND_MASK=7, SWING_SHIFT=4, BLADE=1<<6;
     private static final Map<ServerPlayerEntity,Integer> lastSwing=new WeakHashMap<>();
     record Hit(int attacker,int victim,int kind,double x,double y,double z) implements CustomPayload {
         static final Id<Hit> ID=new Id<>(Identifier.of("haki","armament_hit_v2"));
@@ -70,6 +70,9 @@ public final class SwordImpact {
         }
         // Roll once for all observers, independently of the attacker’s client-side impact frame.
         if (kind==CRIT && world.random.nextInt(10)==0) kind|=GROUND;
+        // Capture the weapon at contact, before either side can change slots.
+        if ((kind & KIND_MASK)!=BLOCK && user.getMainHandStack().isIn(net.minecraft.registry.tag.ItemTags.SWORDS))
+            kind|=BLADE;
         contacts.put(user,new Contact(world,new Hit(user.getId(),victim.getId(),kind,pos.x,pos.y,pos.z)));
     }
 
@@ -78,7 +81,7 @@ public final class SwordImpact {
         var world=contact.world;
         if (user.isRemoved() || user.getWorld()!=world) return;
         int kind=h.kind & KIND_MASK;
-        if ((kind==CUT || kind==CRIT) && user.getMainHandStack().isIn(net.minecraft.registry.tag.ItemTags.SWORDS)) {
+        if ((h.kind & BLADE)!=0) {
             Integer previous=lastSwing.get(user);
             int swing=previous==null ? world.random.nextInt(4) : (previous+1+world.random.nextInt(3))%4;
             lastSwing.put(user,swing);
