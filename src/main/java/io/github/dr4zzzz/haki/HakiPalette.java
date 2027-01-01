@@ -52,7 +52,8 @@ final class HakiPalette {
         if(applied<0 && appliedSlash<0) return;
         for(String name:List.of("lightning_0","lightning_1","lightning_2","lightning_3",
                 "grip","wake","burst","fork","fault","tension","awakening",
-                "punch","guard","temper","shed","fault_crit","sweep","chop")){
+                "punch","guard","temper","shed","fault_crit","sweep","chop",
+                "arm_arc","slim_arc","blade_arc")){
             int tint=(name.equals("chop") || name.equals("sweep")) ? appliedSlash : applied;
             if(tint<0)continue;
             Identifier source=Dominion.texture(name);
@@ -63,7 +64,8 @@ final class HakiPalette {
                     int ref=switch(name){
                         case "grip","wake","fault" -> 145;
                         case "fork","burst" -> 235;
-                        case "chop","sweep","guard","punch","temper","shed","fault_crit" -> 198;
+                        case "chop","sweep","guard","punch","temper","shed","fault_crit",
+                                "arm_arc","slim_arc","blade_arc" -> 198;
                         default -> 178;
                     };
                     for(int y=0;y<image.getHeight();y++) for(int x=0;x<image.getWidth();x++){

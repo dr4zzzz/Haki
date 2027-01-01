@@ -9,14 +9,25 @@ import net.minecraft.client.util.math.MatrixStack;
 /** Use the actual sword sprite as the mask for both the kneel and normal held-item passes. */
 public final class Blade {
     private record Pixel(float x,float y,float size,float along,int shade,boolean edge,int sides,float u,float v) {}
-    private static final Map<SpriteContents,List<Pixel>> masks=new WeakHashMap<>();
+    private record Mask(List<Pixel> pixels,float tip) {}
+    private static final Map<SpriteContents,Mask> masks=new WeakHashMap<>();
+    private static final net.minecraft.util.Identifier ARC=Dominion.texture("blade_arc");
+    // Choreography shared with tools/vfx/armament.cjs. Catch at the tip,
+    // brace around the midpoint, then snap the rest of the way to the guard.
+    private static final float[] FRONT={
+        -1,-1,0,.025f,.065f,.12f,.19f,.27f,.34f,.4f,.44f,.46f,.48f,.52f,.59f,.68f,.79f,.88f,.95f,1
+    };
 
-    private static List<Pixel> mask(SpriteContents sprite) {
+    private static Mask mask(SpriteContents sprite) {
         int n=sprite.getWidth();
-        if (n!=sprite.getHeight() || n<8 || n>64) return List.of();
+        if (n!=sprite.getHeight() || n<8 || n>64) return new Mask(List.of(),0);
         int grid=n;
         float size=16f/grid;
         List<Pixel> pixels=new ArrayList<>();
+        float tip=0;
+        for (int v=0;v<n;v++) for (int u=v+1;u<n;u++)
+            if (!sprite.isPixelTransparent(0,u,v)) tip=Math.max(tip,(u-v)*size);
+        if (tip<7) return new Mask(List.of(),0);
         for (int j=0;j<grid;j++) for (int i=0;i<grid;i++) {
             int u=(int)((i+0.5)*n/grid), v=(int)((j+0.5)*n/grid);
             if (sprite.isPixelTransparent(0,u,v)) continue;
@@ -26,12 +37,21 @@ public final class Blade {
             int front=0,back=0;
             while (u>front && v>front && !sprite.isPixelTransparent(0,u-front-1,v-front-1)) front++;
             while (u+back+1<n && v+back+1<n && !sprite.isPixelTransparent(0,u+back+1,v+back+1)) back++;
-            float along=(16-x-y)/20f;
+            float along=(tip-(x+y))/(tip+4);
             if (front>back || Math.abs(x-y)>4 || (front+back+1)*size>4.5f) along=2;
             boolean edge=u==0 || v==0 || sprite.isPixelTransparent(0,u-1,v)
                     || sprite.isPixelTransparent(0,u,v-1);
-            int shade=edge ? 0xff343039 : x<y ? 0xff19191e : x==y ? 0xff060609 : 0xff0b0b0e;
-            if (along>0.82f) shade=edge ? 0xff581221 : 0xff111115;
+            // Faceted iron-black bevel. Leave the back of the sprite and grip intact.
+            int shade=front==back ? 0xff0b0811 : 0xff19131f;
+            if (edge) {
+                int facet=(int)(along*17);
+                shade=switch (facet) {
+                    case 0,1,6,13,16 -> 0xff670e24;
+                    case 2,5,12,15 -> 0xff330d20;
+                    case 3,10 -> 0xff2e2333;
+                    default -> 0xff100a19;
+                };
+            }
             int sides=0;
             if (u==0 || sprite.isPixelTransparent(0,u-1,v)) sides|=1;
             if (u==n-1 || sprite.isPixelTransparent(0,u+1,v)) sides|=2;
@@ -39,19 +59,22 @@ public final class Blade {
             if (v==n-1 || sprite.isPixelTransparent(0,u,v+1)) sides|=8;
             pixels.add(new Pixel(x,y,size,along,shade,edge,sides,(u+0.5f)/n,(v+0.5f)/n));
         }
-        return pixels;
+        return new Mask(pixels,tip);
     }
 
     // Replace the generated sword once. Bare and coated cells are disjoint, and
     // only exterior edges have side walls, so no vanilla faces compete for depth.
     public static boolean draw(BakedModel original,MatrixStack m,VertexConsumerProvider buffers,
                                int light,float progress,float age,boolean glint) {
-        if (progress<=0 || original.hasDepth() || original.isBuiltin()) return false;
+        if (progress<0 || original.hasDepth() || original.isBuiltin()) return false;
         var sprite=original.getParticleSprite();
-        var pixels=masks.computeIfAbsent(sprite.getContents(),Blade::mask);
+        var mask=masks.computeIfAbsent(sprite.getContents(),Blade::mask);
+        var pixels=mask.pixels;
         if (pixels.isEmpty()) return false;
-        float front=Math.min(1,progress);
-        float pulse=1.2f-(age%44)/22f;
+        int tick=(int)(progress*22+.0001f);
+        float front=FRONT[Math.min(tick,FRONT.length-1)];
+        int beat=((int)age+41)%62;
+        int frame=tick<26 ? tick : beat<6 ? 26+beat : -1;
         var entry=m.peek();
         var base=net.minecraft.client.render.item.ItemRenderer.getItemGlintConsumer(buffers,
                 RenderLayer.getEntityCutoutNoCull(sprite.getAtlasId()),true,glint);
@@ -64,17 +87,32 @@ public final class Blade {
         for (var p:pixels) {
             if (p.along>front) continue;
             int color=p.shade;
-            boolean hot=false;
-            if (front<1 && front-p.along<0.095f) {
-                color=p.edge ? 0xffed142d : 0xff860b19;
-                hot=true;
-            } else if (p.edge && Math.abs(pulse-p.along)<0.12f) {
-                color=Math.abs(pulse-p.along)<0.055f ? 0xffac1022 : 0xff520c19;
-                hot=true;
-            }
+            if (color==0xff670e24 || color==0xff330d20) color=HakiPalette.accent(color);
+            boolean hot=tick<=19 && front-p.along<.062f;
+            if (hot) color=HakiPalette.accent(p.edge?0xff96112d:0xff330d20);
             cell(entry,out,p,0.5f,0.5f,hot ? LightmapTextureManager.MAX_LIGHT_COORDINATE : light,color);
         }
+        if (frame>=0) {
+            var effect=buffers.getBuffer(RenderLayer.getEntityCutout(HakiPalette.texture(ARC)));
+            arc(entry,effect,mask.tip,frame,1);
+            arc(entry,effect,mask.tip,frame,-1);
+        }
         return true;
+    }
+
+    // One outward-facing cutout per face, aligned to the sprite's cutting edge.
+    // Fit the authored tip to each blade while keeping the guard at x+y = -4.
+    private static void arc(MatrixStack.Entry m,VertexConsumer out,float tip,int frame,int side) {
+        float scale=(tip+4)/19, z=side*(1/32f+.001f);
+        float center=(scale-1)*2/16;
+        float top=(frame+.0001f)/32, bottom=(frame+.9999f)/32;
+        for (int i=0;i<4;i++) {
+            int x=(i==0 || i==3)?side:-side, y=i<2?1:-1;
+            out.vertex(m,center+x*.625f*scale,center+y*.625f*scale,z)
+                    .color(0xffffffff).texture(x<0?0:1,y>0?top:bottom)
+                    .overlay(OverlayTexture.DEFAULT_UV).light(LightmapTextureManager.MAX_LIGHT_COORDINATE)
+                    .normal(m,0,0,side);
+        }
     }
 
     private static void cell(MatrixStack.Entry m,VertexConsumer out,Pixel p,float u,float v,int light,int color) {

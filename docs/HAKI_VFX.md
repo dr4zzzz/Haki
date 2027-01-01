@@ -47,6 +47,16 @@ Melee hits start on the damage signal. The short draw-in is built into the openi
 
 The slash colour setting applies to chop and sweep. The lightning colour setting applies to the other effects. Test both overrides separately and reset them to see the source colours. Leave the dark core and the ivory glint intact.
 
+## Coating the arms and sword
+
+During the kneel, start the blade at tick 13. The tip catches at local tick 2, the wave slows near the middle, then the guard flashes at ticks 19–20. A short fork reaches into the grip and disintegrates by tick 25. Start the sword hand at scene tick 35 and the other hand at 37. The coating reaches each shoulder in 18 ticks, lining up the second contact with the existing hardening beat at tick 55. With the scene disabled, use the same cells starting together at activation. Keep the effect age separate from the item equip and swing timers.
+
+[ArmWrap](../src/main/java/io/github/dr4zzzz/haki/ArmWrap.java) uses four texels per skin pixel. Each 64×64 cell wraps around the posed arm in one continuous strip, with the knuckle and shoulder ends in its bottom rows. Classic and slim arms have separate layouts. The material uses world light. Every lightning pixel cuts its own hole in the material mask so both passes can use the same surface. The still frame is cell 31. Cells 24–30 give a short staggered pulse near the wrists.
+
+[Blade](../src/main/java/io/github/dr4zzzz/haki/Blade.java) divides each diagonal row of the sword sprite across its width. Keep the spine, grip and uncoated texels from the source sprite. Both sides of the blade carry the same 80×80 pixel drawing with opposite winding. Place the ivory contacts at the tip and guard. Keep the advance table in step with the art when editing the timing. The last six cells make a quiet return stroke after hardening.
+
+Test with sleeves hidden and visible, both skin widths, both hands, a plain and an enchanted sword, the kneel enabled and disabled, and a camera orbit. Check a first-person empty fist after swapping away from a sword. The coating must stay in place without replaying or showing through the arm.
+
 ## Reproduce the art
 
 The checked-in PNGs are game assets. Only artists regenerating the sheets need Node.js and `@napi-rs/canvas` 0.1.100. Run these from the repository root in a development checkout.
@@ -56,8 +66,10 @@ npm install --prefix tools/vfx --no-save --package-lock=false @napi-rs/canvas@0.
 node tools/vfx/knot.cjs build/vfx-preview
 node tools/vfx/combat.cjs build/vfx-preview
 node tools/vfx/check.cjs build/vfx-preview
+node tools/vfx/armament.cjs build/vfx-preview
+node tools/vfx/check-armament.cjs build/vfx-preview
 ```
 
-[Pixel helpers](../tools/vfx/pixels.cjs) hold the palette and drawing tools. [Knot](../tools/vfx/knot.cjs) contains the reference paths. [Combat](../tools/vfx/combat.cjs) contains the seven Armament sheets. The checker verifies dimensions, palette, hard alpha, nonempty frames and the size of the last fragments. Inspect the staged images before copying changed sheets to `src/main/resources/assets/haki/textures/room/`. The braid `cord.png` lives in `textures/entity/`.
+[Pixel helpers](../tools/vfx/pixels.cjs) hold the palette and drawing tools. [Knot](../tools/vfx/knot.cjs) contains the reference paths. [Combat](../tools/vfx/combat.cjs) contains the seven combat sheets. [Armament](../tools/vfx/armament.cjs) draws the five arm and sword sheets. Its checker tests both arm layouts, full coverage, disjoint masks and contact timing. The checker verifies dimensions, palette, hard alpha, nonempty frames and the size of the last fragments. Inspect the staged images before copying changed sheets to `src/main/resources/assets/haki/textures/room/`. The braid `cord.png` lives in `textures/entity/`.
 
 In Minecraft, check both main hands, both slash axes, a punch on a small mob and an iron golem, a shield block, activation, release and a ground proc on stairs. Turn away during a hit, observe from a second client and check fast consecutive hits. The effect should stay where it started, the ground mark should stay on the floor, and the player should be able to read the next target.

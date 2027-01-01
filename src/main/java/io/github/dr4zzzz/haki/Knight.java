@@ -103,12 +103,9 @@ public final class Knight {
             skin(arm,player,m,buffers,light,silhouette);
             skin(place(box(id+"s",left?48:40,left?48:32,offset,-2,-2,w,12,4,0.25f),
                     ax,ay,z,pitch),player,m,buffers,light,silhouette);
-            float progress = (t-(sword ? 35 : 37))/(sword ? 19 : 18);
-            if (conquer && armed && !silhouette)
-                Coating.paint(arm,left,slim,true,m,buffers,light,elapsed,Math.min(15,elapsed*16/20),HakiHud.low(player));
-            if (!conquer && !silhouette && progress >= 0) {
-                Coating.paint(arm,left,slim,true,m,buffers,light,(int)t,
-                        Math.min(15,(int)(progress*15)),HakiHud.low(player));
+            if (armed && !silhouette) {
+                int localAge=conquer ? elapsed : (int)Math.floor(t-(sword?35:37));
+                ArmWrap.draw(arm,left,slim,true,m,buffers,light,elapsed,localAge,HakiHud.low(player));
             }
             if (sword) {
                 float gripY = ay+8.7f*MathHelper.cos(pitch);
@@ -149,39 +146,6 @@ public final class Knight {
                 || !Blade.draw(items.getModel(held,player.getWorld(),player,0),m,buffers,light,progress,age,held.hasGlint()))
             items.renderItem(held,ModelTransformationMode.NONE,light,OverlayTexture.DEFAULT_UV,m,buffers,player.getWorld(),0);
         m.pop();
-        if (!conquer) current(m,buffers,(t-13)/22f,15.7f,3.3f,1.15f,0.7f,0);
         m.pop();
-    }
-
-    // A wave made of individually moving cubes in blade or arm coordinates.
-    // The leading sparks are crimson, the trailing particles cool to charcoal.
-    private static void current(MatrixStack m, VertexConsumerProvider buffers, float progress,
-                                float bottom,float length,float rx,float rz,int seed) {
-        if (progress < 0 || progress > 1.32f) return;
-        var out = buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
-        ModelPart mote = box("mote",0,0,-0.5f,-0.5f,-0.5f,1,1,1,0);
-        for (int i=0;i<(seed==0 ? 14 : 42);i++) {
-            float phase = (i*0.618034f + progress*1.8f) % 1;
-            float trail = phase*0.30f;
-            float u = progress-trail;
-            if (u < 0 || u > 1) continue;
-            float angle = i*2.39996f + seed + u*4.2f;
-            float spread = 0.2f + 0.75f*phase;
-            float x = MathHelper.cos(angle)*(rx+spread);
-            float z = MathHelper.sin(angle)*(rz+spread);
-            float y = bottom-length*u;
-            float size = (0.33f+0.11f*(i%5))*MathHelper.sin(phase*3.14159f);
-            size *= Ritual.ease((1-u)*12);
-            if (size < 0.04f) continue;
-            float heat = (1-phase)*(1-phase);
-            int red = 12 + (int)(225*heat);
-            int color = 0xff000000 | (red<<16) | ((6+(int)(13*heat))<<8) | (10+(int)(22*heat));
-            m.push();
-            m.translate(x/16,y/16,z/16);
-            m.multiply(RotationAxis.POSITIVE_Z.rotation(angle+phase));
-            m.scale(size,size*1.4f,size);
-            mote.render(m,out,LightmapTextureManager.MAX_LIGHT_COORDINATE,OverlayTexture.DEFAULT_UV,color);
-            m.pop();
-        }
     }
 }
