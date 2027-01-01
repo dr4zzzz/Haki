@@ -30,7 +30,7 @@ public final class DemoClient implements ClientModInitializer {
                 hooked=true;
                 HudRenderCallback.EVENT.register((d,ticks) -> { d.draw(); frame(mc,ticks.getTickDelta(false)); });
                 // The HUD is off during the scene itself.
-                net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.END.register(ctx -> { if (PunchScene.cinema() && PunchScene.inked()==null) frame(mc,ctx.tickCounter().getTickDelta(false)); });
+                net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.END.register(ctx -> { if (PunchScene.age()>=PunchPose.HIT-1 && PunchScene.age()<PunchPose.HIT+3) System.out.println("DEMO note "+PunchScene.age()+" "+ctx.tickCounter().getTickDelta(false)+" inked="+(PunchScene.inked()!=null)+" drawn="+drawn+" "+Duel.note()); if (PunchScene.cinema() && PunchScene.inked()==null) frame(mc,ctx.tickCounter().getTickDelta(false)); });
             }
             Duel.watcher=() -> { drawn|=1<<(PunchScene.inked()==null ? 2 : PunchScene.inked().drawing()); frame(mc,mc.getRenderTickCounter().getTickDelta(false)); };
             String now=DemoServer.stage;

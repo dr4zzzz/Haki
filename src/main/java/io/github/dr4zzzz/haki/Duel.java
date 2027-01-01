@@ -27,6 +27,7 @@ public final class Duel {
     /** Build server only: told whenever a drawing is on screen. */
     static Runnable watcher=() -> {};
 
+    static String note() { return "disabled="+disabled+" flash="+Ritual.flash+" made="+(made!=null)+" drawing="+drawing+" show="+show+" again="+again; }
     static boolean works() { return !disabled && Ritual.flash; }
 
     static void capture(WorldRenderContext ctx) {

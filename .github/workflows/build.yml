@@ -28,7 +28,7 @@ jobs:
           printf '%s\n' onboardAccessibility:false tutorialStep:none pauseOnLostFocus:false renderDistance:5 simulationDistance:5 guiScale:2 soundCategory_master:0.0 maxFps:60 fov:0.75 enableVsync:false 'graphicsMode:0' narrator:0 > demo/options.txt
           LIBGL_ALWAYS_SOFTWARE=1 timeout 780 xvfb-run -a -s '-screen 0 1280x720x24' \
             ./gradlew runDemoClient --args='--quickPlaySingleplayer demo --width 960 --height 540 --username Jon10' > client.log 2>&1 || true
-          grep -E 'DEMO|Mixin apply|InvalidInjection|Exception|crash' client.log | head -n 60 || true
+          grep -E 'DEMO|Mixin apply|InvalidInjection|Exception|crash|\(Haki\)' client.log | cut -c1-300 | head -n 90 || true
           tail -n 25 client.log
           for f in demo/shots/*.png; do cwebp -quiet -q 82 "$f" -o "${f%.png}.webp" && rm "$f"; done
           ls demo/shots | wc -l
@@ -47,6 +47,16 @@ jobs:
           name: Haki-Fabric-1.21.1
           path: build/libs/haki-*.jar
           if-no-files-found: error
+      # When the game test fails, its pictures go to a branch of their own. The last good JAR stays where it is.
+      - name: Show what went wrong
+        if: failure() && github.event_name == 'push'
+        run: |
+          mkdir bad && cp -r demo/shots bad/test-shots && cd bad
+          git init -q -b test-failure
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A && git commit -qm "Failed test of ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" test-failure
       # Keeps only the newest JAR and the in-game test pictures, as a single commit, for a direct download without a ZIP.
       - name: Put the JAR on the builds branch
         if: github.event_name == 'push' && github.ref_name != 'builds'
