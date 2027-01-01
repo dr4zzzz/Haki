@@ -145,7 +145,6 @@ final class InkFrame {
         }
         void main() {
             ivec2 p=ivec2(gl_FragCoord.xy)-origin;
-            if (age < -8.0) { colour=vec4(texelFetch(scene,p,0).rgb,1.0); return; } // A kept drawing.
             // A negative age is a single pressure front during expansion.
             if (age < -3.0) {
                 vec2 uv=vec2(p)/vec2(textureSize(scene,0))-.5;
@@ -228,7 +227,7 @@ final class InkFrame {
         }
         """;
     private static int program, vao, copy, width, height, ageLoc, originLoc, contactLoc, lightLoc, depthLoc, reachLoc, beatLoc, seedLoc,
-            duelLoc, mineLoc, mineDepthLoc, kept;
+            duelLoc, mineLoc, mineDepthLoc, kept, shelf, keptWidth, keptHeight;
     private static boolean failed;
 
     private static int compile(int type,String source) {
@@ -287,18 +286,31 @@ final class InkFrame {
         int[] view=new int[4];
         glGetIntegerv(GL_VIEWPORT,view);
         int tex=glGetInteger(GL_TEXTURE_BINDING_2D), read=glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
-        if (kept==0) kept=glGenTextures();
+        if (kept==0) { kept=glGenTextures(); shelf=glGenFramebuffers(); }
         glBindFramebuffer(GL_READ_FRAMEBUFFER,glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING));
         glBindTexture(GL_TEXTURE_2D,kept);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
         glCopyTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,view[0],view[1],view[2],view[3],0);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,shelf);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,kept,0);
+        keptWidth=view[2];
+        keptHeight=view[3];
         glBindTexture(GL_TEXTURE_2D,tex);
         glBindFramebuffer(GL_READ_FRAMEBUFFER,read);
         return true;
     }
-    /** Shows the last duel drawing again. */
-    static boolean hold() { return kept!=0 && drawPass(-9,new Cutout(kept,kept,0,0,0,0,0,false,0,0)); }
+    /** Shows the last duel drawing again. A plain copy: the shader is far too heavy to run every frame. */
+    static boolean hold() {
+        if (kept==0) return false;
+        int[] view=new int[4];
+        glGetIntegerv(GL_VIEWPORT,view);
+        int read=glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,shelf);
+        glBlitFramebuffer(0,0,keptWidth,keptHeight,view[0],view[1],view[0]+view[2],view[1]+view[3],GL_COLOR_BUFFER_BIT,GL_NEAREST);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,read);
+        return true;
+    }
 
     private static boolean drawPass(float age,Cutout cut) {
         if (failed) return false;
@@ -396,7 +408,7 @@ final class InkFrame {
 
     static void close() {
         if (copy!=0) glDeleteTextures(copy);
-        if (kept!=0) glDeleteTextures(kept);
+        if (kept!=0) { glDeleteTextures(kept); glDeleteFramebuffers(shelf); }
         if (vao!=0) glDeleteVertexArrays(vao);
         if (program!=0) glDeleteProgram(program);
         copy=kept=vao=program=width=height=0;
