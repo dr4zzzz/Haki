@@ -451,8 +451,8 @@ public final class SkyView {
         // Clear the reticle and counter the head's mass with a small wrist orbit.
         // Both the forearm and the handle share this moving pivot.
         handPos.add(h*(.155f*w-.17f*drag)-.021f*across,
-                .19f*w-.038f*down-.052f*shock(t.f,a)-.095f*drag-.09f*load(time),
-                -.255f*w+.046f*across-.235f*drag);
+                .19f*w-.038f*down-.052f*shock(t.f,a)-.095f*drag-.255f*load(time),
+                -.255f*w-.175f*load(time)+.046f*across-.235f*drag);
         var mc=MinecraftClient.getInstance();
         m.push();
         m.translate(handPos.x,handPos.y,handPos.z);
