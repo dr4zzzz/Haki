@@ -7,8 +7,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.*;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.option.KeyBinding;
-import net.minecraft.particle.*;
-import org.joml.Vector3f;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.util.Identifier;
@@ -20,7 +18,6 @@ import org.lwjgl.glfw.GLFW;
 
 final class HakiHud {
     private static int charge=-1,recovery,armTicks;
-    private static final int BURST=KnotPull.CLOSE;
     private static final Identifier STATUS = Identifier.of("haki","textures/gui/status.png");
     private static final Identifier FLOW = Identifier.of("haki","textures/gui/knot_flow.png");
     private static final float TARGET_SCALE=1.2f;
@@ -70,46 +67,13 @@ final class HakiHud {
         HudRenderCallback.EVENT.register((d,ticks) -> render(d,ticks.getTickDelta(false)));
     }
 
-    private static final DustColorTransitionParticleEffect EMBER=new DustColorTransitionParticleEffect(
-            new Vector3f(0.92f,0.055f,0.10f),new Vector3f(0.24f,0.015f,0.05f),0.68f);
-
-    // Emit once per game tick. Vanilla owns movement, fading and particle settings.
-    static void pullTick(MinecraftClient mc,int age) {
+    static void awaken(MinecraftClient mc) {
+        shown=true;
         var p=mc.player;
-        var world=mc.world;
-        if (p==null || world==null || age>BURST) return;
-        boolean first=mc.options.getPerspective().isFirstPerson();
-        Vec3d forward=p.getRotationVec(1);
-        Vec3d right=Vec3d.fromPolar(0,p.getYaw()+90);
-        Vec3d up=right.crossProduct(forward).normalize();
-        Vec3d centre=first ? p.getEyePos().add(forward.multiply(1.4)).add(up.multiply(-0.1))
-                : p.getPos().add(0,1.05,0);
-        if (age<=22) {
-            float t=age/22f;
-            double radius=(first ? 0.62 : 1.14)*(1-0.84*Ritual.ease(t));
-            for (int i=0;i<2;i++) {
-                double a=t*6.6+i*Math.PI;
-                Vec3d offset=first ? right.multiply(radius*Math.cos(a)).add(up.multiply(radius*Math.sin(a)))
-                        : new Vec3d(radius*Math.cos(a),1.25*t-0.65,radius*Math.sin(a));
-                Vec3d point=centre.add(offset);
-                world.addParticle(EMBER,point.x,point.y,point.z,-offset.x*0.04,0.006,-offset.z*0.04);
-                if ((age+i)%3==0)
-                    world.addParticle(ParticleTypes.ENCHANT,centre.x,centre.y,centre.z,offset.x,offset.y,offset.z);
-            }
-        }
-        if (age==BURST) {
-            shown=true;
-            p.playSound(Skyfall.crush,.54f,1.22f);
-            p.playSound(SoundEvents.ENTITY_PLAYER_LEVELUP,.48f,1.18f);
-            p.sendMessage(Text.literal(practice ? "Training preview  •  " : "Haki awakened  •  ")
+        if(p==null)return;
+        p.playSound(SoundEvents.ENTITY_PLAYER_LEVELUP,.36f,1.18f);
+        p.sendMessage(Text.literal(practice ? "Training preview  •  " : "Haki awakened  •  ")
                 .append(toggle.getBoundKeyLocalizedText()).append("  Toggle HUD"),true);
-            for (int i=0;i<16;i++) {
-                double a=i*Math.PI/8;
-                Vec3d v=right.multiply(Math.cos(a)).add(up.multiply(Math.sin(a))).multiply(i%2==0 ? 0.065 : 0.035);
-                world.addParticle(i%4==0 ? ParticleTypes.END_ROD : EMBER,
-                        centre.x,centre.y,centre.z,v.x,v.y,v.z);
-            }
-        }
     }
 
     private static boolean full() {

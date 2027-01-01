@@ -50,7 +50,7 @@ final class HakiPalette {
         applied=lightning;
         if(applied<0) return;
         for(String name:List.of("lightning_0","lightning_1","lightning_2","lightning_3",
-                "grip","wake","burst","fork","fault")){
+                "grip","wake","burst","fork","fault","tension","awakening")){
             Identifier source=Dominion.texture(name);
             Identifier output=Identifier.of("haki","palette/"+name);
             try(var stream=mc.getResourceManager().open(source)){
