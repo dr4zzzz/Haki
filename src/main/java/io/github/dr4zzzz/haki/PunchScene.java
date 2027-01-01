@@ -193,7 +193,9 @@ public final class PunchScene {
     /** The camera starts and ends inside the player's own head. */
     public static boolean hidden(AbstractClientPlayerEntity p,float delta) {
         var mc=MinecraftClient.getInstance();
-        if (p!=mc.player || !playing(p)) return false;
+        var s=playing.get(p.getId());
+        if (p!=mc.player || s==null) return false;
+        if (s.time(delta)<PunchPose.WIND-.5) return true;
         Vec3d head=p.getLerpedPos(delta).add(shift(p,delta)).add(0,1.5,0);
         return mc.gameRenderer.getCamera().getPos().squaredDistanceTo(head)<1.7;
     }
