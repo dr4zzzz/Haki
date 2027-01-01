@@ -66,6 +66,7 @@ public final class SkyView {
         boolean returningFromHit,earlyRecall;
         float baseSize=1.18f;
         ItemStack mace;
+        int slot=-1; // Hotbar slot the mace was thrown from, for the local player only.
         int last;
         float heading;
         boolean aligned;
@@ -114,6 +115,16 @@ public final class SkyView {
         var p=MinecraftClient.getInstance().player;
         return p==null?null:tracks.get(p.getId());
     }
+    private static boolean thrown(Track t,ItemStack stack){
+        var p=MinecraftClient.getInstance().player;
+        return t!=null && p!=null && t.slot>=0 && t.f.phase()>=DIRECT && stack.isOf(Items.MACE)
+                && p.getInventory().getStack(t.slot)==stack;
+    }
+    /** The slot draws empty while the mace is in the air, and fills again at the catch. */
+    public static boolean away(ItemStack stack){
+        Track t=local();
+        return thrown(t,stack) && t.flying();
+    }
     public static boolean busy(){return held || local()!=null;}
     public static boolean use(){
         var mc=MinecraftClient.getInstance();
@@ -132,6 +143,7 @@ public final class SkyView {
         tracks.clear();outlines.clear();held=waitRelease=false;confirm=ready=-1;oldDim=dim=force=0;choice=-1;
     }
     static void init(){
+        clientLock=(p,stack)->p==MinecraftClient.getInstance().player && thrown(local(),stack);
         ClientPlayConnectionEvents.DISCONNECT.register((h,mc)->reset());
         ClientPlayNetworking.registerGlobalReceiver(Frame.ID,(f,ctx)->ctx.client().execute(()->receive(ctx.client(),f)));
         ClientTickEvents.END_CLIENT_TICK.register(SkyView::tick);
@@ -161,6 +173,7 @@ public final class SkyView {
         if(t==null || f.phase()==CHARGE && f.tick()==1){
             t=new Track(f,user.getMainHandStack());
             t.heading=-user.getYaw();
+            if(user==mc.player) t.slot=user.getInventory().selectedSlot;
             if(f.phase()==AIM) t.chargedAt=-f.tick();
             else if(f.phase()==THROW) t.chargedAt=-f.release()-f.tick();
             tracks.put(f.owner(),t);
@@ -213,7 +226,7 @@ public final class SkyView {
         int pass=MaceSpin.pass(f.phase()==AIM,age,f.release())+14*t.loops;
         if(t.lastPass!=Integer.MIN_VALUE && pass>t.lastPass){
             int sample=2*MaceSpin.bank(value)+(pass&1);
-            float volume=mc.player.getId()==f.owner()?.84f:.65f;
+            float volume=mc.player.getId()==f.owner()?.95f:.74f;
             sound(mc,f,Skyfall.swings[sample],volume,MaceSpin.pitch(value));
         }
         // A new packet may shorten the projected arc. Never replay an old sound.

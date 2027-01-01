@@ -12,7 +12,10 @@
     "InputMixin",
     "LockMixin",
     "ActionMixin",
-    "ImpactMixin"
+    "ImpactMixin",
+    "HotbarMixin",
+    "SlotMixin",
+    "DropMixin"
   ],
   "injectors": {
     "defaultRequire": 1

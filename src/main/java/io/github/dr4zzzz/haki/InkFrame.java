@@ -16,50 +16,76 @@ final class InkFrame {
     private static final String FRAG = """
         #version 150
         uniform sampler2D scene;
+        uniform sampler2D depth;
         uniform ivec2 origin;
         uniform float age;
         uniform vec2 focus;
+        uniform float reach;
+        uniform float beat;
+        uniform float seed;
         out vec4 colour;
         float solid(ivec2 p) {
             return step(0.1,texelFetch(scene,clamp(p,ivec2(0),textureSize(scene,0)-1),0).a);
         }
-        float valueAt(ivec2 q) {
-            vec4 c=texelFetch(scene,clamp(q,ivec2(0),textureSize(scene,0)-1),0);
-            return dot(c.rgb,vec3(.30,.55,.15));
+        // Distance in blocks; empty pixels are far behind everything.
+        float away(ivec2 p) {
+            p=clamp(p,ivec2(0),textureSize(scene,0)-1);
+            if(texelFetch(scene,p,0).a<.1) return 1e4;
+            return min(1e4,.05/max(1e-6,1.0-texelFetch(depth,p,0).r));
         }
-        // Require agreement along the line. Lone texels and alternating
-        // speckles cannot create a contour on their own.
-        float crease(ivec2 p,ivec2 across,ivec2 along) {
-            float a=valueAt(p-along)-valueAt(p+across-along);
-            float b=valueAt(p)-valueAt(p+across);
-            float c=valueAt(p+along)-valueAt(p+across+along);
-            return step(.16,abs(b))*step(.21,abs(a+2.0*b+c)*.25)*step(.012,a*c);
+        float hash(float n) { return fract(sin(n*127.1+3.7)*43758.5453); }
+        float noise(float x) {
+            float i=floor(x),f=x-i;
+            return mix(hash(i),hash(i+1.0),f*f*(3.0-2.0*f));
         }
-        float accent(ivec2 p,int r) {
-            vec2 v=vec2(p)-focus*vec2(textureSize(scene,0));
-            float d=length(v);
-            if(d<8.0*float(r)) return 0.0;
-            float angle=atan(v.y,v.x);
-            float sector=floor((angle+3.14159)*2.54648);
-            float seed=fract(sector*.618034+.27);
-            if(seed<.28) return 0.0;
-            float ray=(sector+.19+.61*fract(seed*7.1))*.392699-3.14159;
-            float offset=(angle-ray)*d/float(r);
-            float span=14.0+seed*38.0;
-            if(abs(offset)>2.2) return 0.0;
-            vec2 dir=v/d;
-            // Measure back to the actual outline along this ray, leaving
-            // clear space between the mob and the tapered ink mark.
-            for(int i=1;i<=28;i++) {
-                float dist=float(2*i);
-                if(dist>d/float(r) || dist>span) break;
-                if(solid(p-ivec2(round(dir*dist*float(r))))>.5) {
-                    float t=(dist-5.0)/(span-5.0);
-                    float halfWidth=(.7+seed*1.35)*min(t*4.0,(1.0-t)*1.35);
-                    return step(abs(offset),halfWidth);
+        float grain(vec2 q) {
+            vec2 i=floor(q),f=q-i;
+            f=f*f*(3.0-2.0*f);
+            float n=i.x+i.y*57.0;
+            return mix(mix(hash(n),hash(n+1.0),f.x),mix(hash(n+57.0),hash(n+58.0),f.x),f.y);
+        }
+        // Bristle profile across a stroke: broad clumps split by fine hairs.
+        float bristle(float x) {
+            return .55*noise(x*9.0+seed*40.0)+.30*noise(x*31.0+seed*9.0)+.15*noise(x*95.0);
+        }
+        // The body dragged along the blow. Each bristle runs out at its own length
+        // and tears open towards its tail, like a dry brush.
+        float smear(vec2 p,float h,vec2 dir) {
+            vec2 q=p/h;
+            float across=dot(q,vec2(-dir.y,dir.x)),along=dot(q,dir);
+            float size=clamp(reach,.05,.5);
+            float b=bristle(across*.34/size);
+            float span=size*(.16+3.2*b*b*b+1.3*step(.80,noise(across*16.0/size+seed*70.0))*b)*(1.0+.35*beat);
+            float stride=max(1.5,size*h*.022);
+            for(int i=1;i<=64;i++) {
+                float k=float(i)*stride;
+                if(k>span*h) break;
+                if(solid(ivec2(p-dir*k))>.5) {
+                    float t=k/(span*h);
+                    float tear=grain(vec2(across*70.0/size,along*5.0/size+seed*30.0));
+                    return step(t*t*.95,tear+.12);
                 }
             }
             return 0.0;
+        }
+        // Long radial brush strokes with torn sides, in uneven clusters.
+        float lines(vec2 v,float h) {
+            float d=length(v)/h, angle=atan(v.y,v.x)/6.2831853+.5, ink=0.0;
+            for(int layer=0;layer<2;layer++) {
+                float count=layer==0?26.0:71.0;
+                float at=angle*count, id=floor(at), key=hash(id+float(layer)*91.0+seed*53.0);
+                if(key<(layer==0?.36:.46)) continue;
+                float inner=reach*1.4+.07+.34*hash(id+17.0+seed*31.0)+beat*.14;
+                float t=d-inner;
+                if(t<=0.0) continue;
+                float side=(at-id-.5)/count*6.2831853*d;
+                float wide=(layer==0?.030:.009)*(.3+.7*key)*min(t*2.1,1.0);
+                // Hairs pull away from both sides of the stroke.
+                float torn=grain(vec2(side*210.0+id*7.0,d*7.0+id));
+                wide*=.45+.95*torn;
+                ink=max(ink,clamp((wide-abs(side))*h+.5,0.0,1.0)*step(.6,wide*h));
+            }
+            return ink;
         }
         void main() {
             ivec2 p=ivec2(gl_FragCoord.xy)-origin;
@@ -80,23 +106,71 @@ final class InkFrame {
                 colour=texelFetch(scene,clamp(p-shift,ivec2(0),size-1),0);
                 return;
             }
-            int r=clamp(textureSize(scene,0).y/540,1,5);
-            float center=solid(p);
-            float edge=0.0;
-            for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++)
-                edge=max(edge,abs(solid(p+r*ivec2(i,j))-center));
-            if(age<.5 && edge<.5) {
-                if(center<.5) edge=accent(p,r);
-                else {
-                    ivec2 x=ivec2(r,0),y=ivec2(0,r);
-                    if(solid(p+x+y)*solid(p+x-y)*solid(p-x+y)*solid(p-x-y)>.5)
-                        edge=max(crease(p,x,y),crease(p,y,x));
+            ivec2 size=textureSize(scene,0);
+            float h=float(size.y);
+            int r=clamp(size.y/540,1,5);
+            float center=solid(p), edge=0.0;
+            if(age>.5) {
+                for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++)
+                    edge=max(edge,abs(solid(p+r*ivec2(i,j))-center));
+                colour=vec4(vec3(edge),1.0);
+                return;
+            }
+            vec2 v=vec2(p)-focus*vec2(size);
+            // Stroke weight follows the target's size on screen.
+            float pen=clamp(reach*h*.030,1.3*float(r),5.0*float(r));
+            // The stroke leans a little and can run either way, but never changes mid-frame.
+            float lean=(seed-.5)*.9;
+            vec2 dir=normalize(vec2(fract(seed*7.0)<.5?-1.0:1.0,.28+lean*.5));
+            // Two drawings, as in animation: a dark body with torn light, then the
+            // same body burnt out to white. The background is black in both.
+            bool burnt=beat>=.5;
+            if(center<.5) {
+                edge=max(smear(vec2(p),h,dir),lines(v,h));
+                // Heavy contour on the far side so the whole body stays readable.
+                for(int i=0;i<20 && edge<1.0;i++) {
+                    float a=float(i)*.3141593;
+                    vec2 o=vec2(cos(a),sin(a));
+                    float weight=pen*(.95+.45*dot(o,dir));
+                    for(int k=1;k<=3;k++)
+                        if(solid(p+ivec2(round(o*weight*float(k)/3.0)))>.5) edge=1.0;
                 }
+                // Burnt out, the body is as white as its trail. Cut a black line
+                // between them or the silhouette would dissolve.
+                if(burnt) for(int i=0;i<20;i++) {
+                    float a=float(i)*.3141593;
+                    if(solid(p+ivec2(round(pen*.85*vec2(cos(a),sin(a)))))>.5) edge=0.0;
+                }
+            } else {
+                // Form comes from depth, never from the skin, so texture noise
+                // cannot turn into loose white detail.
+                float here=away(p),line=max(1.0,pen*.8),fold=0.0;
+                for(int i=0;i<12;i++) {
+                    float a=float(i)*.5235988;
+                    ivec2 o=ivec2(round(line*vec2(cos(a),sin(a))));
+                    float drop=here-away(p+o);
+                    // Ignore an even slope: it falls away just as far on the other side.
+                    if(drop>.09 && away(p-o)-here<.5*drop) fold=1.0;
+                }
+                // Bristled light catches the leading side of every limb, away from the trail.
+                float size=clamp(reach,.05,.5);
+                float across=dot(vec2(p)/h,vec2(-dir.y,dir.x));
+                float bite=size*h*(.035+.50*pow(bristle(across*.55/size),2.0));
+                float lit=0.0;
+                for(int k=1;k<=12;k++)
+                    if(away(p-ivec2(round(dir*bite*float(k)/12.0)))>here+.09) lit=1.0;
+                if(burnt) {
+                    // Only torn shadow on the trailing side survives the flash.
+                    float dark=0.0;
+                    for(int k=1;k<=8;k++)
+                        if(away(p+ivec2(round(dir*bite*.6*float(k)/8.0)))>here+.09) dark=1.0;
+                    edge=1.0-max(dark,fold);
+                } else edge=max(lit,fold);
             }
             colour=vec4(vec3(edge),1.0);
         }
         """;
-    private static int program, vao, copy, width, height, ageLoc, originLoc, focusLoc;
+    private static int program, vao, copy, width, height, ageLoc, originLoc, focusLoc, depthLoc, reachLoc, beatLoc, seedLoc;
     private static boolean failed;
 
     private static int compile(int type,String source) {
@@ -127,16 +201,25 @@ final class InkFrame {
         }
         focusLoc=glGetUniformLocation(program,"focus");
         ageLoc=glGetUniformLocation(program,"age");
+        depthLoc=glGetUniformLocation(program,"depth");
+        reachLoc=glGetUniformLocation(program,"reach");
+        beatLoc=glGetUniformLocation(program,"beat");
+        seedLoc=glGetUniformLocation(program,"seed");
         originLoc=glGetUniformLocation(program,"origin");
         vao=glGenVertexArrays();
         copy=glGenTextures();
     }
 
-    static void shade(float amount){drawPass(-4-amount,0,0,0);}
-    static void render(float age) { drawPass(age,0,0,0); }
-    static boolean outline(int texture,float x,float y) { return drawPass(ImpactOptions.detail?0:1,texture,x,y); }
+    static void shade(float amount){drawPass(-4-amount,null);}
+    static void render(float age) { drawPass(age,null); }
+    /**
+     * Isolated victim colour and depth. Focus is in texture space, reach is the
+     * half extent in screen heights and beat runs 0..1 over the frame.
+     */
+    record Cutout(int colour,int depth,float x,float y,float reach,float beat,float seed) {}
+    static boolean outline(Cutout cut) { return drawPass(ImpactOptions.detail?0:1,cut); }
 
-    private static boolean drawPass(float age,int maskTexture,float fx,float fy) {
+    private static boolean drawPass(float age,Cutout cut) {
         if (failed) return false;
         if (program==0) {
             try { init(); }
@@ -157,9 +240,15 @@ final class InkFrame {
             int active=glGetInteger(GL_ACTIVE_TEXTURE);
             boolean depth=glIsEnabled(GL_DEPTH_TEST), blend=glIsEnabled(GL_BLEND), cull=glIsEnabled(GL_CULL_FACE);
             glActiveTexture(GL_TEXTURE0);
-            int tex=glGetInteger(GL_TEXTURE_BINDING_2D);
+            int tex=glGetInteger(GL_TEXTURE_BINDING_2D), second=0;
+            if (cut!=null) {
+                glActiveTexture(GL_TEXTURE1);
+                second=glGetInteger(GL_TEXTURE_BINDING_2D);
+                glBindTexture(GL_TEXTURE_2D,cut.depth);
+                glActiveTexture(GL_TEXTURE0);
+            }
             try {
-                if (maskTexture!=0) glBindTexture(GL_TEXTURE_2D,maskTexture);
+                if (cut!=null) glBindTexture(GL_TEXTURE_2D,cut.colour);
                 else {
                 glBindFramebuffer(GL_READ_FRAMEBUFFER,draw);
                 glBindTexture(GL_TEXTURE_2D,copy);
@@ -176,7 +265,13 @@ final class InkFrame {
                 glUseProgram(program);
                 glUniform2i(originLoc,x,y);
                 glUniform1f(ageLoc,age);
-                glUniform2f(focusLoc,fx,fy);
+                glUniform1i(depthLoc,1);
+                if (cut!=null) {
+                    glUniform2f(focusLoc,cut.x,cut.y);
+                    glUniform1f(reachLoc,cut.reach);
+                    glUniform1f(beatLoc,cut.beat);
+                    glUniform1f(seedLoc,cut.seed);
+                }
                 glBindVertexArray(vao);
                 glDrawArrays(GL_TRIANGLES,0,3);
                 return true;
@@ -186,6 +281,11 @@ final class InkFrame {
                 if (depth) glEnable(GL_DEPTH_TEST);
                 if (blend) glEnable(GL_BLEND);
                 if (cull) glEnable(GL_CULL_FACE);
+                if (cut!=null) {
+                    glActiveTexture(GL_TEXTURE1);
+                    glBindTexture(GL_TEXTURE_2D,second);
+                    glActiveTexture(GL_TEXTURE0);
+                }
                 glBindTexture(GL_TEXTURE_2D,tex);
                 glActiveTexture(active);
                 glBindFramebuffer(GL_READ_FRAMEBUFFER,read);

@@ -2,7 +2,7 @@
 
 ## Where the code is
 - Repository: https://github.com/dr4zzzz/Haki
-- Newest work is on branch `test/three-knot-animations`. `main` is still alpha.30.
+- Newest work is on branch `alpha-65-throw-timing`. `main` is still alpha.30.
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
@@ -26,15 +26,26 @@
 - `MaceRigCheck` covers joins between stages, hand speed through release, head-to-arm clearance and the arm staying anchored off screen, for both hands.
 - Previewed with an offline renderer only. Third-person pose, gameplay, sounds and networking unchanged.
 
+## alpha.67 (same branch): brush ink frames, heavy swings, thrown mace leaves the slot
+- **Impact frames** (all of them go through `TargetFrame` -> `InkFrame.outline`). Style reference from the user: torn dry-brush anime impact frames, black and white only.
+  - First half: black body, bristled white light on the leading side. Second half: body burnt out to white with torn shadow. Background is black in both, so the screen does not strobe.
+  - The body smears along one random lean per hit (`seed`); radial speed lines have torn edges and keep clear of the target.
+  - Interior lines now come from the mask's depth buffer, not the skin. That removed the stray white texture detail; do not go back to colour-based creases.
+  - "Outline only" in the options is unchanged. "Ink detail" is now called "Brush ink".
+- **Swing sounds**: rebuilt by `tools/sfx/swings.py` from the alpha.66 cuts (`git show 7fa5fe1:...`; never feed it its own output). Centre of energy 0.3-3.8 kHz -> about 130-220 Hz, louder and heavier per speed bank. Peaks stay aligned with `MaceSpin.PEAK_TICKS`.
+- **Thrown mace**: the real stack never leaves its slot. `Skyfall.locked` (server cast, or the client's track) blocks clicks, number keys, dropping and offhand swap from launch to the end of the catch. `SkyView.away` hides it in the hotbar, inventory screens and item name until the catch starts.
+  - Selecting another hotbar slot mid-flight still recalls the mace early, as before.
+- Frames were previewed by running the real shader on box mobs offline; sounds by measurement only. Neither has been checked in game.
+
 ## Still to check in game
+- alpha.67: frame look on real mobs (armour, slimes, very large or very close targets); swing loudness; slot empty in flight, back on catch; Q, F, number keys and shift-click on it; dying and disconnecting mid-throw (exactly one mace each time).
 - Early, middle and full-charge releases at several points in the spin.
 - Holding past 10 s: one extra lightning burst only, no duplicate throw.
 - First and third person, both main hands, low and high frame rates.
 - Hand-to-projectile handoff, catch and recovery.
-- Swing sounds (source file `rope_swing.wav` is not in the repository, so its use is unverified).
 
 ## Known rough edge (not changed)
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User tests the alpha.66 JAR in first person.
+User tests the alpha.67 JAR.

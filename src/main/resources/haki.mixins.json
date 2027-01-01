@@ -6,7 +6,9 @@
     "MobMixin",
     "MotionMixin",
     "CriticalMixin",
-    "SweepMixin"
+    "SweepMixin",
+    "SlotLockMixin",
+    "HandLockMixin"
   ],
   "injectors": {
     "defaultRequire": 1

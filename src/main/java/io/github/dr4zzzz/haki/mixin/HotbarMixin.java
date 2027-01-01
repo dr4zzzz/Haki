@@ -1,0 +1,27 @@
+package io.github.dr4zzzz.haki.mixin;
+
+import io.github.dr4zzzz.haki.SkyView;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.hud.InGameHud;
+import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.*;
+import org.spongepowered.asm.mixin.injection.callback.*;
+
+/** A thrown mace leaves an empty hotbar slot and no item name. */
+@Mixin(InGameHud.class)
+abstract class HotbarMixin {
+    @Shadow private ItemStack currentStack;
+
+    @Inject(method="renderHotbarItem",at=@At("HEAD"),cancellable=true)
+    private void haki$empty(DrawContext draw,int x,int y,RenderTickCounter ticks,PlayerEntity player,
+                            ItemStack stack,int seed,CallbackInfo ci) {
+        if (SkyView.away(stack)) ci.cancel();
+    }
+    @Inject(method="renderHeldItemTooltip",at=@At("HEAD"),cancellable=true)
+    private void haki$unnamed(DrawContext draw,CallbackInfo ci) {
+        if (SkyView.away(currentStack)) ci.cancel();
+    }
+}

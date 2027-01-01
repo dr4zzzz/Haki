@@ -69,7 +69,7 @@ final class ImpactOptions extends Screen {
         });
     }
     private String enabledLabel() { return Ritual.flash?"Frames on":"Frames off"; }
-    private String styleLabel() { return detail?"Ink detail":"Outline only"; }
+    private String styleLabel() { return detail?"Brush ink":"Outline only"; }
     private void button(int x,int y,int w,String label,ButtonWidget.PressAction action) {
         addDrawableChild(ButtonWidget.builder(Text.literal(label),action).dimensions(x,y,w,20).build());
     }

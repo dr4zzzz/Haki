@@ -16,7 +16,7 @@ public final class TargetFrame {
     private static SimpleFramebuffer mask;
     private static ClientWorld world;
     private static int entity, ticks;
-    private static float focusX,focusY;
+    private static float focusX,focusY,reach,beat,seed;
     private static boolean captured, show, disabled, accent;
 
     static void start(ClientWorld level,int target) {
@@ -55,6 +55,7 @@ public final class TargetFrame {
         if (w<=0 || h<=0) return;
         if (captured) {
             show=mask.textureWidth==w && mask.textureHeight==h;
+            beat=progress(ctx);
             return;
         }
         if (!(world.getEntityById(entity) instanceof LivingEntity victim)
@@ -81,6 +82,10 @@ public final class TargetFrame {
                     .mul(matrices.peek().getPositionMatrix()).mul(ctx.projectionMatrix());
             focusX=focus.w>0 ? .5f+.5f*focus.x/focus.w : .5f;
             focusY=focus.w>0 ? .5f+.5f*focus.y/focus.w : .5f;
+            // Half extent in screen heights. Point-blank giants stop short of filling the view.
+            reach=focus.w>0 ? MathHelper.clamp(.25f*Math.max(victim.getHeight(),victim.getWidth())
+                    *Math.abs(ctx.projectionMatrix().m11())/focus.w,.03f,.62f) : .4f;
+            seed=java.util.concurrent.ThreadLocalRandom.current().nextFloat();
             var buffers=VertexConsumerProvider.immediate(storage);
             // Test just this isolated draw once. Empty/off-screen silhouettes must never
             // replace the player's view with an empty black screen.
@@ -95,6 +100,7 @@ public final class TargetFrame {
             }
             captured=show=glGetQueryObjecti(query,GL_QUERY_RESULT)>0;
             ticks=captured?ImpactOptions.duration:0;
+            beat=0;
             if (!captured) world=null;
         } catch (RuntimeException ex) {
             disabled=true;
@@ -108,10 +114,16 @@ public final class TargetFrame {
         }
     }
 
+    private static float progress(WorldRenderContext ctx) {
+        float left=ticks-ctx.tickCounter().getTickDelta(false);
+        return MathHelper.clamp(1-left/ImpactOptions.duration,0,1);
+    }
+
     public static void present() {
         if (!show || !Ritual.flash || mask==null) return;
         show=false;
-        if (InkFrame.outline(mask.getColorAttachment(),focusX,focusY) && accent) {
+        if (InkFrame.outline(new InkFrame.Cutout(mask.getColorAttachment(),
+                mask.getDepthAttachment(),focusX,focusY,reach,beat,seed)) && accent) {
             accent=false;
             if (ImpactOptions.volume==0) return;
             var rng=java.util.concurrent.ThreadLocalRandom.current();

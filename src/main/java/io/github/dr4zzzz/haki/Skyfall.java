@@ -20,8 +20,11 @@ import net.minecraft.util.hit.*;
 import net.minecraft.util.math.*;
 import net.minecraft.world.RaycastContext;
 
-/** The airborne mace is a rendering of a cast. No item stack ever leaves inventory. */
-final class Skyfall {
+/**
+ * The airborne mace is a rendering of a cast. The real stack never leaves its slot, so
+ * death, disconnects and crashes cannot lose or copy it. The slot is hidden and locked.
+ */
+public final class Skyfall {
     static final int BEGIN=0, KEEP=1, CANCEL=2, FIRE=3;
     static final int OFF=0, CHARGE=1, AIM=2, THROW=3, DIRECT=4, RISE=5, HANG=6, FALL=7,
             HIT=8, RETURN=9, CATCH=10, MISS=11;
@@ -47,6 +50,15 @@ final class Skyfall {
     static SoundEvent breach,crush,rebound,cast,recall,catchGrip;
     static final SoundEvent[] swings=new SoundEvent[8];
     static boolean busy(ServerPlayerEntity p){return casts.containsKey(p);}
+    // Set by the client, which has no cast of its own to consult.
+    static java.util.function.BiPredicate<PlayerEntity,ItemStack> clientLock=(p,s)->false;
+    /** True for the thrown stack from launch until the catch has finished. */
+    public static boolean locked(PlayerEntity p,ItemStack stack){
+        if(stack.isEmpty()) return false;
+        if(!(p instanceof ServerPlayerEntity owner)) return clientLock.test(p,stack);
+        Cast c=casts.get(owner);
+        return c!=null && c.phase>=DIRECT && c.weapon==stack;
+    }
     private static SoundEvent sound(String name){
         Identifier id=Identifier.of("haki",name);
         return Registry.register(Registries.SOUND_EVENT,id,SoundEvent.of(id));
