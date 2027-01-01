@@ -69,8 +69,10 @@ final class MaceSpin {
     static int duration(int release) {
         double average=(rate(release)+(1-EXIT)/flight(release))*.5;
         double d=drive(release);
+        // The spin phase changes the arc left to travel. Keep the limits narrow
+        // enough that a charged throw is always quicker than a short one.
         return Math.clamp((int)Math.round(arc(release)/average),
-                (int)Math.round(6-3*d),(int)Math.round(12-4*d));
+                (int)Math.round(9-5*d),(int)Math.round(12-5*d));
     }
     private static double exitRate(int release) {
         return Math.max((1-EXIT)/flight(release),2*arc(release)/duration(release)-rate(release));

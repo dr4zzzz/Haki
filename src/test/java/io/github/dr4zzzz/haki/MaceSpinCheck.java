@@ -47,7 +47,9 @@ public final class MaceSpinCheck {
         }
         // Full charge finishes the same overhead motion in fewer ticks
         // than a fresh cast, while both move through the same release axis.
-        check(MaceSpin.duration(200)<MaceSpin.duration(0),"accelerated throw");
+        // Every release phase at full charge must beat every release in the first 3 s.
+        for(int full=200;full<240;full++) for(int tap=0;tap<=60;tap++)
+            check(MaceSpin.duration(full)<MaceSpin.duration(tap),"accelerated throw");
         check(MaceSpin.carry(200,1)>MaceSpin.carry(2,1),"follow-through");
         // A charge cannot reach full after release. The packed clock can
         // revisit 200, but the presentation clock fires only once.
