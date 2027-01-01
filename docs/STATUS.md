@@ -6,8 +6,8 @@
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
-- Version `0.1.0-alpha.77-clean-punch`: see the newest run for branch `alpha-76-iron-squire`.
-- Every run now also **plays the game**: `src/demo` starts a real client, crafts, places and left-clicks the Iron Squire, checks what the server saved and photographs the coating and the whole punch. None of it goes into the JAR. The pictures are in `test-shots` on the `builds` branch, next to the JAR. Use them to see a visual change before the user does.
+- Version `0.1.0-alpha.78-overhand`: see the newest run for branch `alpha-76-iron-squire`.
+- Every run now also **plays the game**: `src/demo` starts a real client, crafts, places and left-clicks the Iron Squire, checks what the server saved and photographs the coating, the whole punch with both impact drawings, and all four looks at the hand. If that test fails, its pictures go to a branch called `test-failure` and the last good JAR stays put. None of it goes into the JAR. The pictures are in `test-shots` on the `builds` branch, next to the JAR. Use them to see a visual change before the user does.
 - https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-76-iron-squire
 
 ## Momentum throw: implemented in alpha.64
@@ -115,7 +115,7 @@ Designed with the user in chat and approved there.
 Every part was previewed in chat and approved by the user before it was built.
 - **Punch** (`PunchPose`): a leaping overhand right onto the collar, right under the helm. The user's rules: one solid Minecraft arm, **no visible elbow bend**; loaded like a punch (fist by the chin, other hand in guard), never swung out like a slap; the fist speeds up until it lands; nobody ever stands still after contact. Modern boxing references only. `PunchCheck` guards all of this.
 - **Squire**: goes with the fist. It spins on its post, is thrown over sideways, the iron foot lifts and slams down, and the helm whips round further than the body.
-- **Impact frame** (`Duel`, and the `duel` branch of `InkFrame`): 75 ms, two drawings. Black puncher against a white Squire, lit out of the fist, then swapped. The scene stands still underneath (`PunchScene.time`), so each drawing is made once and then shown again. Black background in both, no speed lines or spikes outside. It follows the "Frames off" option; with frames off the scene simply runs through.
+- **Impact frame** (`Duel`, and the `duel` branch of `InkFrame`): 75 ms, two drawings. Black puncher against a white Squire, lit out of the fist, then swapped. The scene stands still underneath (`PunchScene.time`), so each drawing is made once and then shown again. Black background in both, no speed lines or spikes outside. It follows the "Frames off" option; with frames off the scene simply runs through. `Duel.warm` prepares the shader on joining a world: without it the first punch hitched exactly on impact. A finished drawing is shown again with a plain copy, never by running the shader twice.
 - **No dimming** anywhere in the scene. It read as flicker. Do not bring it back.
 - **Look at the hand** (`HandPose` for the numbers, `HandLook` draws it): replaces the pop-up. In first person, straight after the scene. The arm is **bare**, because the punch spent everything. Steps 1 to 3: the red of Advanced tries to catch, gets further each time and dies. Step 4: it dies like step 3, one silent beat, then red and coat take the whole arm. It uses the original red sheets, untouched, and shows only some of their cells. This is the **only** red allowed before the unlock. Attacking or using an item ends it early.
 - **Bar**: four small quarters above the hotbar during the look, no panel and no text. The newest one fills as the red peaks.
@@ -140,4 +140,4 @@ Every part was previewed in chat and approved by the user before it was built.
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User plays the alpha.77 JAR. Then: redo the normal hit effects without lightning, and agree steps 2 to 4.
+User plays the alpha.78 JAR, above all for loudness and feel. Then: redo the normal hit effects without lightning, and agree steps 2 to 4.
