@@ -30,6 +30,29 @@ public final class Duel {
     static String note() { return "disabled="+disabled+" flash="+Ritual.flash+" made="+(made!=null)+" drawing="+drawing+" show="+show+" again="+again; }
     static boolean works() { return !disabled && Ritual.flash; }
 
+    private static boolean warm;
+    /** Builds the shader and draws once, far out of sight, on joining a world. Otherwise the first punch hitches on impact. */
+    static void warm(MinecraftClient mc) {
+        if (warm || disabled || mc.world==null) return;
+        warm=true;
+        int[] viewport=new int[4];
+        glGetIntegerv(GL_VIEWPORT,viewport);
+        var tiny=new SimpleFramebuffer(16,16,true,MinecraftClient.IS_SYSTEM_MAC);
+        try {
+            both=clean(both,mc.getFramebuffer().textureWidth,mc.getFramebuffer().textureHeight);
+            puncher=clean(puncher,both.textureWidth,both.textureHeight);
+            tiny.beginWrite(true);
+            InkFrame.duel(new InkFrame.Cutout(both.getColorAttachment(),both.getDepthAttachment(),.5f,.5f,.34f,.1f,0,false,
+                    puncher.getColorAttachment(),puncher.getDepthAttachment()));
+        } catch (RuntimeException ex) {
+            LoggerFactory.getLogger("Haki").warn("Could not prepare the impact frame",ex);
+        } finally {
+            tiny.delete();
+            mc.getFramebuffer().beginWrite(true);
+            glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
+        }
+    }
+
     static void capture(WorldRenderContext ctx) {
         show=again=false;
         var mc=MinecraftClient.getInstance();

@@ -72,6 +72,7 @@ public final class PunchScene {
         ClientPlayConnectionEvents.DISCONNECT.register((handler,mc) -> playing.clear());
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (mc.world==null) { playing.clear(); return; }
+            Duel.warm(mc);
             if (mc.isPaused()) return;
             clock++;
             playing.values().removeIf(s -> s.tick(mc));
