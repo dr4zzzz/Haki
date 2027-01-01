@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'io.github.dr4zzzz'
-version = '0.1.0-alpha.68-impact-ring'
+version = '0.1.0-alpha.69-balance'
 
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.1'
@@ -28,4 +28,10 @@ tasks.register('checkMaceSpin', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'io.github.dr4zzzz.haki.MaceSpinCheck'
 }
-check.dependsOn checkMaceSpin
+
+tasks.register('checkBalance', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.dr4zzzz.haki.BalanceCheck'
+}
+check.dependsOn checkMaceSpin, checkBalance

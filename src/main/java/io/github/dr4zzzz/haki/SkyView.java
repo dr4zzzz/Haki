@@ -126,11 +126,23 @@ public final class SkyView {
         return thrown(t,stack) && t.flying();
     }
     public static boolean busy(){return held || local()!=null;}
+    /** The throw button is still down from the last throw. */
+    public static boolean spent(){return waitRelease;}
+    /** Power of the throw being charged, or -1. Drives the cost shown on the HUD. */
+    static double charging(){
+        Track t=local();
+        if(t==null || t.f.phase()>THROW || t.f.phase()==OFF) return -1;
+        return t.f.phase()==CHARGE?0:MaceSpin.power(t.f.phase()==AIM?t.f.tick():t.f.release());
+    }
+    // Called once the game has found no door, chest or villager to use instead.
     public static boolean use(){
         var mc=MinecraftClient.getInstance();
         var p=mc.player;
         if(p==null || p.isSpectator() || !p.getMainHandStack().isOf(Items.MACE)
-                || !ClientPlayNetworking.canSend(Input.ID)) return false;
+                || !HakiHud.unlocked() || !ClientPlayNetworking.canSend(Input.ID)) return false;
+        ItemStack other=p.getOffHandStack();
+        if(!other.isEmpty() && (p.isSneaking() || other.getItem() instanceof BlockItem
+                && mc.crosshairTarget!=null && mc.crosshairTarget.getType()==net.minecraft.util.hit.HitResult.Type.BLOCK)) return false;
         if(scene!=mc.world){reset();scene=mc.world;}
         if(!waitRelease && !busy() && !Ritual.playing(p) && !p.isUsingItem() && mc.options.useKey.isPressed()){
             held=true;ready=choice=-1;started=clock;

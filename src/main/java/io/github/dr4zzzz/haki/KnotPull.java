@@ -39,8 +39,7 @@ final class KnotPull {
                 if(server.getTicks()<pull.until())continue;
                 it.remove();
                 if(!preview){
-                    Willpower.set(p,Haki.MAX);
-                    Willpower.setArm(p,Willpower.CAP);
+                    Willpower.awaken(p);
                     stack.decrement(1);
                     p.getInventory().markDirty();
                 }

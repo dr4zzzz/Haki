@@ -26,8 +26,8 @@ final class MaceSpin {
 
     static int flight(int ticks) { return (int)Math.round(10-6*power(ticks)); }
     static double altitude(int ticks) { return 10+90*power(ticks); }
-    static float damage(int ticks) { double p=power(ticks);return (float)(8+40*p*p); }
-    static float contact(int ticks) { return (float)(2+3*power(ticks)); }
+    static float damage(int ticks) { return Balance.maceDamage(power(ticks)); }
+    static float contact(int ticks) { return Balance.maceContact(power(ticks)); }
 
     static int riseTicks(int ticks,double distance,double outbound) {
         // Keep the original 90% speed target. Bound the duration when point blank.

@@ -18,6 +18,8 @@ import net.minecraft.entity.*;
 import net.minecraft.util.Identifier;
 
 public final class Coating {
+    /** The kneeling scene when Armament starts. Off for now; set true to bring it back. */
+    private static final boolean KNEEL = false;
     private static final Map<Integer, Integer> timers = new HashMap<>();
     private static final Map<Integer,Integer> hardenAt=new HashMap<>();
     static final Identifier FLECK = Identifier.of("haki", "textures/entity/fleck.png");
@@ -46,7 +48,7 @@ public final class Coating {
                 else {
                     timers.put(state.entityId(), state.agePlusOne());
                     var local = ctx.client().player;
-                    if (local != null && local.getId() == state.entityId() && state.agePlusOne() == 1)
+                    if (KNEEL && local != null && local.getId() == state.entityId() && state.agePlusOne() == 1)
                         Ritual.begin(local);
                     if (state.agePlusOne()==1) {
                         boolean scene=local!=null && local.getId()==state.entityId() && Ritual.playing(local)

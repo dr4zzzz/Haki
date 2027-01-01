@@ -38,9 +38,9 @@ public final class Conqueror {
         return false;
     }
 
-    static final int RADIUS = 10, RELEASE = 38, STUN = 20;
+    static final int RADIUS = Balance.KING_RADIUS, RELEASE = 38, STUN = Balance.KING_STUN;
     static final int START=0, FIRE=1, CANCEL=2, KEEP=3;
-    static final int CHARGING=-2, ABORT=-3, WARNING=-4, MAX_HOLD=80, MAX_RADIUS=24;
+    static final int CHARGING=-2, ABORT=-3, WARNING=-4, MAX_HOLD=80, MAX_RADIUS=Balance.KING_MAX_RADIUS;
     static float radius(float ticks) {
         return RADIUS+(MAX_RADIUS-RADIUS)*Math.max(0,Math.min(1,(ticks-20)/60f));
     }
@@ -159,7 +159,7 @@ public final class Conqueror {
             }
             if (!training && (remaining(p)>0 || Willpower.get(p)!=Haki.MAX)) {
                 p.sendMessage(Text.translatable(remaining(p)>0 ? "haki.wait" :
-                        Willpower.unlocked(p) ? "haki.empty" : "haki.locked"),true);
+                        !Willpower.unlocked(p) ? "haki.locked" : Willpower.king(p) ? "haki.empty" : "haki.king_locked"),true);
                 return;
             }
             holds.put(p,h);
@@ -176,16 +176,21 @@ public final class Conqueror {
             return;
         }
         if (action!=FIRE) return;
+        int held=Math.min(MAX_HOLD,tick-h.start), delay=lead(held);
         if (!training) {
+            if (!anyone(p,h,radius(held))) {
+                cancel(p,h);
+                p.sendMessage(Text.translatable("haki.no_target"),true);
+                return;
+            }
             if (remaining(p)>0 || !Willpower.spend(p)) { cancel(p,h); return; }
-            cooldown.put(p.getUuid(),tick+KnotItem.DURATION);
+            cooldown.put(p.getUuid(),tick+Balance.KING_COOLDOWN);
             Willpower.sync(p,false);
         }
         holds.remove(p);
-        int held=Math.min(MAX_HOLD,tick-h.start), delay=lead(held);
         Vec3d c=h.center;
-        if (h.scene) locked.put(p,new Anchor(h.world,c,tick+delay+ROOM_TICKS-RELEASE));
-        else locked.remove(p);
+        // The same root for everyone. Hiding the scene only changes the camera.
+        locked.put(p,new Anchor(h.world,c,tick+delay+root()));
         double attack=p.getAttributeValue(net.minecraft.entity.attribute.EntityAttributes.GENERIC_ATTACK_DAMAGE);
         pending.put(p.getUuid(),new Wave(p,h.world,c,tick+delay,(float)attack,radius(held)));
         send(h.world,c,new Cue(p.getId(),held,c.x,c.y,c.z));
@@ -209,16 +214,25 @@ public final class Conqueror {
         var melee=w.world.getDamageSources().playerAttack(w.player);
         float bonus=net.minecraft.enchantment.EnchantmentHelper.getDamage(
                 w.world,w.sword,target,melee,w.attack)-w.attack;
-        float critical=w.attack*1.5f+bonus;
-        return Math.max(0,critical*1.5f);
+        return Balance.strike(w.attack,bonus);
     }
 
-    // Compare with the surface at the mob, not the caster's Y. Trees and slopes
-    // should not shield a surface target. A solid ceiling above its head should.
-    private static boolean exposed(Wave wave,MobEntity mob) {
-        if (!mob.isAlive() || mob.isRemoved() || mob.getWorld()!=wave.world ||
-                mob.squaredDistanceTo(wave.center)>wave.radius*wave.radius) return false;
-        int top=wave.world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING_NO_LEAVES,
+    static int root() { return ROOM_TICKS-RELEASE; }
+    private static boolean anyone(ServerPlayerEntity p,Hold h,float radius) {
+        return !h.world.getEntitiesByClass(MobEntity.class,new Box(h.center,h.center).expand(radius+1),
+                m -> exposed(p,h.world,h.center,radius,m)).isEmpty();
+    }
+    private static boolean exposed(Wave w,MobEntity mob) {
+        return exposed(w.player,w.world,w.center,w.radius,mob);
+    }
+    // An enemy is hit in the open, whatever trees or slopes lie between, or anywhere
+    // the caster can see it. The second test covers caves, buildings and the Nether.
+    private static boolean exposed(ServerPlayerEntity p,ServerWorld world,Vec3d center,float radius,MobEntity mob) {
+        if (!mob.isAlive() || mob.isRemoved() || mob.getWorld()!=world || !Foes.hostile(p,mob) ||
+                mob.squaredDistanceTo(center)>radius*radius) return false;
+        if (Skyfall.clear(p,p.getEyePos(),mob.getEyePos())
+                || Skyfall.clear(p,p.getEyePos(),mob.getBoundingBox().getCenter())) return true;
+        int top=world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING_NO_LEAVES,
                 mob.getBlockX(),mob.getBlockZ());
         return top<=mob.getBoundingBox().maxY;
     }
@@ -240,6 +254,14 @@ public final class Conqueror {
         }
     }
 
+    private static void freeze(MobEntity mob,int until) {
+        frozen.merge(mob,until,Math::max);
+        mob.getNavigation().stop();
+        mob.setVelocity(Vec3d.ZERO);
+        // The fuse burns outside the AI that the stun pauses.
+        if (mob instanceof net.minecraft.entity.mob.CreeperEntity creeper) creeper.setFuseSpeed(-1);
+    }
+
     private static void warn(Wave w) {
         select(w);
         for (var m:w.targets) {
@@ -251,6 +273,8 @@ public final class Conqueror {
 
     private static boolean strike(Wave w,int tick) {
         select(w);
+        if (w.hits==0) for (var weak:w.targets)
+            if (weak.getMaxHealth()<=Balance.FAINT_HEALTH && exposed(w,weak)) freeze(weak,tick+Balance.FAINT_TICKS);
         Vec3d c=w.center;
         var world=w.world;
         MobEntity mob=null;
@@ -275,9 +299,7 @@ public final class Conqueror {
                     x,floor+0.12,z,22,0.46,0.09,0.46,0.18);
         }
         if (mob!=null) {
-            frozen.merge(mob,tick+STUN,Math::max);
-            mob.getNavigation().stop();
-            mob.setVelocity(Vec3d.ZERO);
+            freeze(mob,tick+STUN);
             mob.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS,100,0,false,false,true));
             // Short gaps can fall inside the previous hit's vanilla damage cooldown.
             // Only relax a cooldown matching this wave's own last successful hit.

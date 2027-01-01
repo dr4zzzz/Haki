@@ -4,6 +4,7 @@ import java.util.*;
 import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.minecraft.enchantment.*;
 import net.minecraft.entity.*;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -45,6 +46,12 @@ public final class Skyfall {
         int flight(){return MaceSpin.flight(release());}
         int riseTicks(){return Math.max(1,stage >>> DURATION_SHIFT);}
         Vec3d point(){return new Vec3d(x,y,z);}
+    }
+    static final RegistryKey<net.minecraft.entity.damage.DamageType> DAMAGE=
+            RegistryKey.of(RegistryKeys.DAMAGE_TYPE,Identifier.of("haki","mace"));
+    private static int level(ServerWorld world,ItemStack stack,RegistryKey<Enchantment> key){
+        return world.getRegistryManager().get(RegistryKeys.ENCHANTMENT).getEntry(key)
+                .map(e->EnchantmentHelper.getLevel(e,stack)).orElse(0);
     }
     private static final Map<ServerPlayerEntity,Cast> casts=new IdentityHashMap<>();
     static SoundEvent breach,crush,rebound,cast,recall,catchGrip;
@@ -192,7 +199,14 @@ public final class Skyfall {
         if(c==null){
             if(in.action==BEGIN && !p.isRemoved() && p.isAlive() && !p.isSpectator()
                     && p.getMainHandStack().isOf(Items.MACE) && !p.isUsingItem()
-                    && !Conqueror.busy(p)) casts.put(p,new Cast(p));
+                    && !Conqueror.busy(p)){
+                if(!KnotItem.training(p) && Willpower.arm(p)<Balance.MACE_TAP){
+                    p.sendMessage(net.minecraft.text.Text.translatable(
+                            Willpower.unlocked(p)?"haki.mace_cost":"haki.locked"),true);
+                    return;
+                }
+                casts.put(p,new Cast(p));
+            }
             return;
         }
         if(c.phase>AIM) return;
@@ -215,6 +229,7 @@ public final class Skyfall {
         LivingEntity target;
         Vec3d at,start,anchor;
         int release,riseTicks;
+        double power; // What the Armament reserve paid for, never more than the charge.
         Cast(ServerPlayerEntity p){
             this.p=p; world=(ServerWorld)p.getWorld(); weapon=p.getMainHandStack();
             start=at=anchor=grip(p);
@@ -225,6 +240,59 @@ public final class Skyfall {
                     && (!(e instanceof ServerPlayerEntity) || p.getServer().isPvpEnabled());
         }
         void enter(int next){phase=next; tick=0; start=at;}
+        boolean pay(){
+            power=MaceSpin.power(release);
+            if(KnotItem.training(p)) return true;
+            int reserve=Willpower.arm(p);
+            double most=Balance.affordable(reserve);
+            if(most<0){
+                p.sendMessage(net.minecraft.text.Text.translatable("haki.mace_cost"),true);
+                return false;
+            }
+            power=Math.min(power,most);
+            Willpower.setArm(p,reserve-Balance.maceCost(power));
+            Willpower.sync(p,false);
+            return true;
+        }
+        /** Face the throw to stop the first hit. Look up at the falling mace to stop the second. */
+        boolean parried(boolean slam){
+            if(!target.isBlocking()) return false;
+            Vec3d from=start.subtract(target.getEyePos());
+            double need=Math.cos(Math.toRadians(Balance.SHIELD_LOOK));
+            boolean facing=slam ? target.getRotationVec(1).dotProduct(from.normalize())>=need
+                    : Vec3d.fromPolar(0,target.getHeadYaw()).dotProduct(new Vec3d(from.x,0,from.z))>0;
+            if(!facing) return false;
+            world.sendEntityStatus(target,EntityStatuses.BLOCK_WITH_SHIELD);
+            float stopped=slam?Balance.maceSlam(power,0,0,true):Balance.maceTouch(power,true);
+            target.getActiveItem().damage(1+(int)stopped,target,LivingEntity.getSlotForHand(target.getActiveHand()));
+            return true;
+        }
+        // The thrower is the direct source and holds the weapon, so vanilla applies the
+        // victim's armour, and Breach against it, without further work here.
+        boolean strike(boolean slam){
+            var source=world.getDamageSources().create(DAMAGE,p,p);
+            boolean player=target instanceof PlayerEntity;
+            if(!slam) return target.damage(source,Balance.maceTouch(power,player));
+            float extra=EnchantmentHelper.getDamage(world,weapon,target,source,0); // Smite, Bane of Arthropods
+            if(!target.damage(source,Balance.maceSlam(power,level(world,weapon,Enchantments.DENSITY),extra,player)))
+                return false;
+            int fire=level(world,weapon,Enchantments.FIRE_ASPECT);
+            if(fire>0) target.setOnFireFor(fire*Balance.FIRE_SECONDS);
+            int wind=level(world,weapon,Enchantments.WIND_BURST);
+            if(wind>0) gust(wind);
+            return true;
+        }
+        void gust(int level){
+            for(var e:world.getEntitiesByClass(LivingEntity.class,new Box(at,at).expand(Balance.WIND_RADIUS),
+                    e->allowed(e) && (e==target || e instanceof PlayerEntity || e instanceof MobEntity m && Foes.hostile(p,m)))){
+                Vec3d out=new Vec3d(e.getX()-at.x,0,e.getZ()-at.z).normalize().multiply(.3);
+                Vec3d v=e.getVelocity();
+                e.setVelocity(v.x+out.x,Math.max(v.y,Balance.wind(level)),v.z+out.z);
+                e.velocityModified=true;
+            }
+            world.spawnParticles(net.minecraft.particle.ParticleTypes.GUST_EMITTER_SMALL,at.x,at.y+.3,at.z,1,0,0,0,0);
+            world.playSound(null,at.x,at.y,at.z,SoundEvents.ENTITY_WIND_CHARGE_WIND_BURST.value(),SoundCategory.PLAYERS,1f,1f);
+        }
         void miss(){target=null;enter(MISS);}
         boolean move(Vec3d to){
             if(!world.isChunkLoaded(BlockPos.ofFloored(to)) || !world.getWorldBorder().contains(BlockPos.ofFloored(to))
@@ -270,7 +338,7 @@ public final class Skyfall {
                     if(tick>=MaceSpin.duration(release)){
                         at=releasePoint(p);
                         anchor=target.getPos();
-                        if(!clear(p,p.getEyePos(),at)) return false;
+                        if(!clear(p,p.getEyePos(),at) || !pay()) return false;
                         enter(DIRECT);
                     }
                 }
@@ -283,7 +351,7 @@ public final class Skyfall {
                     if(!move(next)) break;
                     if(tick==flight){
                         if(!target.getBoundingBox().expand(.01).contains(at)
-                                || !target.damage(world.getDamageSources().indirectMagic(p,p),MaceSpin.contact(release))){
+                                || !parried(false) && !strike(false)){
                             miss();break;
                         }
                         anchor=target.getPos();
@@ -305,7 +373,7 @@ public final class Skyfall {
                     Vec3d foot=target.getPos().add(0,.08,0);
                     if(!move(start.lerp(foot,.08*u+.92*u*u))) break;
                     if(tick==8){
-                        if(!allowed(target) || !target.damage(world.getDamageSources().indirectMagic(p,p),MaceSpin.damage(release)-MaceSpin.contact(release))){
+                        if(!allowed(target) || parried(true) || !strike(true)){
                             miss();break;
                         }
                         enter(HIT);

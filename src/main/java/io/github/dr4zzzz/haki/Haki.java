@@ -70,11 +70,13 @@ public final class Haki implements ModInitializer {
         Conqueror.init();
         Skyfall.init();
         Willpower.init();
+        Foes.init();
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(server -> intake.clear());
         KnotPull.init();
         PayloadTypeRegistry.playS2C().register(Pulse.ID, Pulse.CODEC);
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim,source,amount) -> {
             if (victim instanceof MobEntity && source.getAttacker() instanceof ServerPlayerEntity
-                    && !source.isOf(DamageTypes.INDIRECT_MAGIC)) {
+                    && !excluded(source)) {
                 baseline.put(victim,victim.getHealth());
             } else baseline.remove(victim);
             return true;
@@ -87,42 +89,45 @@ public final class Haki implements ModInitializer {
     }
 
     private static final Map<LivingEntity,Float> baseline=new IdentityHashMap<>();
-    private static final Map<ServerPlayerEntity,Double> fractions=new WeakHashMap<>();
+    private static final Map<UUID,Balance.Intake> intake=new HashMap<>();
+
+    // Haki's own ranged attacks and Harming potions never charge it.
+    private static boolean excluded(DamageSource source) {
+        return source.isOf(DamageTypes.INDIRECT_MAGIC) || source.isOf(Skyfall.DAMAGE);
+    }
 
     private static void collect(LivingEntity victim, DamageSource source) {
         Float health=baseline.remove(victim);
-        if (health==null || !(source.getAttacker() instanceof ServerPlayerEntity player)
-                || source.isOf(DamageTypes.INDIRECT_MAGIC)) return;
-        double dealt=health-Math.max(0,victim.getHealth());
+        if (health==null || excluded(source)
+                || !(source.getAttacker() instanceof ServerPlayerEntity player)) return;
+        double dealt=(health-Math.max(0,victim.getHealth()))*Foes.weight(victim);
         if (!(dealt>0)) return;
-        boolean awake=Willpower.unlocked(player);
-        ItemStack target=ItemStack.EMPTY;
-        var inventory=player.getInventory();
-        if (!awake) {
+        int tick=player.getServer().getTicks();
+        var in=intake.computeIfAbsent(player.getUuid(),k -> new Balance.Intake());
+        if (!Willpower.unlocked(player)) {
+            ItemStack target=ItemStack.EMPTY;
+            var inventory=player.getInventory();
             for (int i=0;i<inventory.size();i++) {
                 ItemStack stack=inventory.getStack(i);
                 if (stack.isOf(KNOT) && charge(stack)<MAX &&
                         (target.isEmpty() || charge(stack)>charge(target))) target=stack;
             }
             if (target.isEmpty()) return;
-        }
-        int before=awake ? Willpower.get(player) : charge(target);
-        int reserve=awake ? Willpower.arm(player) : 0;
-        boolean refill=awake && !Armament.active(player) && reserve<Willpower.CAP;
-        if (before>=MAX && !refill) return;
-        double total=Math.min(MAX,dealt+fractions.getOrDefault(player,0.0));
-        int gain=(int)total;
-        fractions.put(player,total-gain);
-        if (gain==0) return;
-        int after=Math.min(MAX,before+gain);
-        if (awake) {
-            if (refill) Willpower.setArm(player,reserve+gain*Willpower.UNIT);
-            Willpower.set(player,after);
-            Willpower.sync(player,false);
-        } else {
+            int before=charge(target), gain=in.points(dealt,tick);
+            if (gain==0) return;
+            int after=Math.min(MAX,before+gain);
             setCharge(target,after);
             inventory.markDirty();
+            notifyPlayer(player,victim,before,after);
+            return;
         }
+        int reserve=Willpower.arm(player), before=Willpower.get(player);
+        int seconds=!Armament.active(player) && reserve<Willpower.CAP ? in.armTicks(dealt,tick) : 0;
+        int points=Willpower.king(player) && before<MAX ? in.points(dealt,tick) : 0;
+        if (seconds>0) Willpower.setArm(player,reserve+seconds);
+        int after=Math.min(MAX,before+points);
+        if (points>0) Willpower.set(player,after);
+        if (seconds>0 || points>0) Willpower.sync(player,false);
         if (after>before) notifyPlayer(player,victim,before,after);
     }
 }

@@ -12,7 +12,7 @@ import net.minecraft.client.input.*;
 abstract class InputMixin {
     @Inject(method="tick",at=@At("TAIL"))
     private void haki$still(boolean slow,float factor,CallbackInfo ci) {
-        if (!Ritual.locked(MinecraftClient.getInstance().player)) return;
+        if (!Ritual.rooted(MinecraftClient.getInstance().player)) return;
         Input keys = (Input)(Object)this;
         keys.movementForward = keys.movementSideways = 0;
         keys.pressingForward = keys.pressingBack = keys.pressingLeft = keys.pressingRight = false;

@@ -23,7 +23,7 @@ final class HakiHud {
     private static final float TARGET_SCALE=1.2f;
     private static int flowTick=-1;
     private static float fill, armFill;
-    private static boolean shown=true,practice;
+    private static boolean shown=true,practice,king;
     private static KeyBinding toggle;
     static boolean low(net.minecraft.entity.Entity player) {
         return player==MinecraftClient.getInstance().player && !practice && armTicks<15*Willpower.UNIT;
@@ -44,6 +44,7 @@ final class HakiHud {
                     armFill=state.armTicks();
                 }
                 charge=state.charge();
+                king=state.king();
                 armTicks=state.armTicks();
                 recovery=state.recovery();
 
@@ -124,6 +125,27 @@ final class HakiHud {
             }
             d.fill(18,5,21,6,0xff082520);
         }
+        boolean crowned=practice || king;
+        double power=SkyView.charging(); // Training shows the cost without paying it.
+        if (power>=0 && !practice) power=Math.min(power,Math.max(0,Balance.affordable(armTicks)));
+        int cost=power<0 ? 0 : Balance.maceCost(power);
+        float beat=(float)(0.5-0.5*Math.cos(((p.age%20)+dt)*Math.PI/10));
+        if (cost>0) {
+            // The slice of the meter that this throw will use, in the colours of the ready gems.
+            int top=22-rows(armFill,Willpower.CAP), slice=Math.max(1,Math.round(18f*cost/Willpower.CAP));
+            for (int y=Math.max(4,top);y<Math.min(22,top+slice);y++)
+                d.fill(29,y,31,y+1,((int)(120+135*beat)<<24)|(y==Math.max(4,top) ? 0xffb47f : 0xff2330));
+        }
+        if (!crowned || (!practice && recovery>0)) {
+            // Shade the crown, then uncover it from the bottom as it recovers.
+            int left=!crowned ? 18 : MathHelper.clamp(Math.round(18f*recovery/Balance.KING_COOLDOWN),1,18);
+            d.fill(72,4,90,4+left,0xb8230001);
+            if (crowned && left<18) d.fill(72,3+left,90,4+left,0xffbc982d);
+        }
+        plaque(d,14,cost>0 ? "-"+MathHelper.ceil(cost/20f)+"s" : practice ? Balance.ARM_SECONDS+"s" : MathHelper.ceil(armTicks/20f)+"s",
+                cost>0 ? HOT : PALE);
+        plaque(d,81,!crowned ? "---" : practice ? "100%" : recovery>0 ? MathHelper.ceil(recovery/20f)+"s" : Math.max(0,charge)+"%",
+                crowned && !practice && recovery>0 ? HOT : PALE);
         boolean ready=(practice || (charge==Haki.MAX && recovery==0))
                 && !Ritual.locked(p) && p.isOnGround() && !p.hasVehicle()
                 && !p.isSneaking() && !p.isSleeping() && !p.isSwimming()
@@ -146,8 +168,39 @@ final class HakiHud {
         return target-value<0.5f ? target : value+(target-value)*0.4f;
     }
 
+    private static final int PALE=0xffd6b286, HOT=0xffff5a4a;
+    // Three by five pixel glyphs, one octal digit per row from the top.
+    private static int glyph(char c) {
+        return switch (c) {
+            case '0' -> 075557; case '1' -> 026227; case '2' -> 071747; case '3' -> 071717;
+            case '4' -> 055711; case '5' -> 074717; case '6' -> 074757; case '7' -> 071122;
+            case '8' -> 075757; case '9' -> 075717; case '-' -> 000700; case 's' -> 003636;
+            case '%' -> 051245; default -> 0;
+        };
+    }
+    /** A small brass plate below an icon, built from the colours of the supplied frame. */
+    private static void plaque(DrawContext d,int centre,String text,int ink) {
+        int w=text.length()*4+5, x=centre-w/2, y=27;
+        d.fill(x+1,y,x+w-1,y+11,0xffaf8d2d);
+        d.fill(x,y+1,x+w,y+10,0xffaf8d2d);
+        d.fill(x+1,y,x+w-1,y+1,0xffbc982d);
+        d.fill(x+1,y+10,x+w-1,y+11,0xffa47a00);
+        d.fill(x+1,y+1,x+w-1,y+10,0xff3a0409);
+        d.fill(x+2,y+2,x+w-2,y+9,0xff4c050c);
+        for (int i=0;i<text.length();i++) {
+            int bits=glyph(text.charAt(i));
+            for (int n=0;n<15;n++) if ((bits>>(14-n)&1)!=0) {
+                int px=x+3+i*4+n%3, py=y+3+n/3;
+                d.fill(px,py,px+1,py+1,ink);
+            }
+        }
+    }
+
+    private static int rows(float amount,int cap) {
+        return amount>=cap ? 18 : amount<=0 ? 0 : MathHelper.clamp(Math.round(18*amount/cap),1,17);
+    }
     private static void meter(DrawContext d,int x,float amount,int cap) {
-        int rows=amount>=cap ? 18 : amount<=0 ? 0 : MathHelper.clamp(Math.round(18*amount/cap),1,17);
+        int rows=rows(amount,cap);
         if (rows==18) {
             region(d,x,0,4,26);
             return;

@@ -25,7 +25,20 @@ public final class Ritual {
         if (ClientPlayNetworking.canSend(Conqueror.Cast.ID))
             ClientPlayNetworking.send(new Conqueror.Cast(enabled && !MinecraftClient.getInstance().player.isInvisible(),action));
     }
+    // The server roots every caster. Without the scene only the camera stays free.
+    private static ClientPlayerEntity rootedBy;
+    private static Vec3d rootAt;
+    private static int rootEnd;
+    public static boolean rooted(Entity e) {
+        return locked(e) || e!=null && e==rootedBy && e.isAlive() && e.age<rootEnd;
+    }
     static void domain(ClientPlayerEntity p,int state) {
+        if (state==Conqueror.ABORT) rootedBy=null;
+        else {
+            rootedBy=p;
+            rootAt=p.getPos();
+            rootEnd=state==Conqueror.CHARGING ? Integer.MAX_VALUE : p.age+Conqueror.lead(state)+Conqueror.root();
+        }
         if (state==Conqueror.ABORT) {
             if (conquering) clear();
             heldBy=null;
@@ -96,12 +109,14 @@ public final class Ritual {
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler,client) -> {
             clear();
             heldBy=null;
+            rootedBy=null;
             requested = -1000;
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             var p = client.player;
             if (actor != null && (p != actor || (!winding && p.age-start >= duration()) || !p.isAlive()
                     || p.isSpectator() || client.world != sceneWorld || p.squaredDistanceTo(origin)>9)) clear();
+            if (rootedBy!=null && (rootedBy!=p || p.squaredDistanceTo(rootAt)>9)) rootedBy=null;
             if (heldBy!=null) {
                 if (heldBy!=p || client.currentScreen!=null || !client.isWindowFocused() || !p.isAlive()) {
                     if (p!=null) send(Conqueror.CANCEL);
@@ -111,7 +126,7 @@ public final class Ritual {
                     heldBy=null;
                 } else if ((p.age-requested)%20==0) send(Conqueror.KEEP);
             }
-            if (locked(p) || SkyView.busy()) {
+            if (rooted(p) || SkyView.busy()) {
                 if (locked(p)) steady(p);
                 // Drain queued actions instead of replaying them at the end.
                 while (toggle.wasPressed()) {}

@@ -13,6 +13,14 @@ import net.minecraft.util.Identifier;
 
 final class Armament {
     private static final Map<ServerPlayerEntity,Session> sessions=new IdentityHashMap<>();
+    private static final Map<UUID,Integer> toggled=new HashMap<>();
+    static boolean ready(ServerPlayerEntity p) {
+        int tick=p.getServer().getTicks();
+        Integer last=toggled.get(p.getUuid());
+        if (last!=null && tick-last<Balance.ARM_TOGGLE) return false;
+        toggled.put(p.getUuid(),tick);
+        return true;
+    }
     private static final class Session {
         int age;
         final boolean practice;
@@ -68,7 +76,7 @@ final class Armament {
             var session=sessions.remove(handler.player);
             if (session!=null) session.release(handler.player);
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> sessions.clear());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> { sessions.clear(); toggled.clear(); });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             var iter=sessions.entrySet().iterator();
             while (iter.hasNext()) {

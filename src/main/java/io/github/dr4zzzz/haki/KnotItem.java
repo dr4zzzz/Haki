@@ -14,8 +14,6 @@ import net.minecraft.util.*;
 import net.minecraft.world.World;
 
 final class KnotItem extends Item {
-    static final int DURATION = 20 * 30;
-
     KnotItem() { super(new Settings().maxCount(1)); }
 
     @Override
@@ -56,17 +54,20 @@ final class KnotItem extends Item {
 
     static void activate(ServerPlayerEntity p) {
         if (!p.isAlive() || p.isSpectator()) return;
+        boolean free=training(p);
+        if (!free && !Armament.ready(p)) return;
         if (Armament.active(p)) {
             Armament.stop(p);
             return;
         }
         if (Conqueror.locked(p)) return;
-        if (!training(p) && Willpower.arm(p)<=0) {
+        if (!free && Willpower.arm(p)<=Balance.ARM_START) {
             p.sendMessage(Text.translatable(Willpower.unlocked(p) ? "haki.no_power" : "haki.locked"),true);
             return;
         }
         p.getWorld().playSound(null,p.getBlockPos(),SoundEvents.ENTITY_WARDEN_SONIC_BOOM,
                 SoundCategory.PLAYERS,0.45f,1.5f);
+        if (!free) Willpower.setArm(p,Willpower.arm(p)-Balance.ARM_START);
         Armament.start(p);
     }
 }

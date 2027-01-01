@@ -17,28 +17,50 @@ final class Willpower {
             Identifier.of("haki","awakened"),b -> b.persistent(Codec.intRange(0,Haki.MAX)).copyOnDeath());
 
     // Store ticks so rapidly toggling never grants a free second.
-    static final int UNIT=20, CAP=Haki.MAX*UNIT;
+    static final int UNIT=20, CAP=Balance.ARM_SECONDS*UNIT;
     private static final AttachmentType<Integer> ARM=AttachmentRegistry.create(
-            Identifier.of("haki","armament_ticks"),b -> b.persistent(Codec.intRange(0,CAP)).copyOnDeath());
+            Identifier.of("haki","armament_ticks"),b -> b.persistent(Codec.INT).copyOnDeath());
+    // Absent on players who awakened before alpha.69. They keep Conqueror's.
+    private static final AttachmentType<Boolean> KING=AttachmentRegistry.create(
+            Identifier.of("haki","conqueror"),b -> b.persistent(Codec.BOOL).copyOnDeath());
+
+    static boolean king(ServerPlayerEntity p) {
+        return unlocked(p) && !Boolean.FALSE.equals(p.getAttached(KING));
+    }
+    /** The knot: Armament and the mace. Conqueror's waits for a boss, unless one is already beaten. */
+    static void awaken(ServerPlayerEntity p) {
+        if (p.getAttached(KING)==null) p.setAttached(KING,false);
+        set(p,0);
+        if (king(p)) set(p,Haki.MAX);
+        setArm(p,CAP);
+    }
+    static void crown(ServerPlayerEntity p) {
+        if (king(p) || Boolean.TRUE.equals(p.getAttached(KING))) return;
+        p.setAttached(KING,true);
+        p.sendMessage(Text.translatable(unlocked(p) ? "haki.king_awake" : "haki.king_waiting"),false);
+        p.playSoundToPlayer(net.minecraft.sound.SoundEvents.UI_TOAST_CHALLENGE_COMPLETE,
+                net.minecraft.sound.SoundCategory.PLAYERS,.7f,.9f);
+        sync(p,false);
+    }
 
     static int arm(ServerPlayerEntity p) {
         if (!unlocked(p)) return 0;
         // On first use of an older save, split from the previous meter exactly once.
-        if (p.getAttached(ARM)==null) setArm(p,get(p)*UNIT);
-        return p.getAttachedOrElse(ARM,0);
+        if (p.getAttached(ARM)==null) setArm(p,get(p)*CAP/Haki.MAX);
+        return Math.max(0,Math.min(CAP,p.getAttachedOrElse(ARM,0)));
     }
     static void setArm(ServerPlayerEntity p,int ticks) {
         p.setAttached(ARM,Math.max(0,Math.min(CAP,ticks)));
     }
-    record State(int charge,int armTicks,int recovery,boolean awaken) implements CustomPayload {
-        static final Id<State> ID=new Id<>(Identifier.of("haki","meter_v2"));
+    record State(int charge,int armTicks,int recovery,boolean awaken,boolean king) implements CustomPayload {
+        static final Id<State> ID=new Id<>(Identifier.of("haki","meter_v3"));
         public Id<State> getId() { return ID; }
     }
     static void init() {
         PayloadTypeRegistry.playS2C().register(State.ID,PacketCodec.tuple(
                 PacketCodecs.VAR_INT,State::charge,PacketCodecs.VAR_INT,State::armTicks,
                 PacketCodecs.VAR_INT,State::recovery,
-                PacketCodecs.BOOL,State::awaken,State::new));
+                PacketCodecs.BOOL,State::awaken,PacketCodecs.BOOL,State::king,State::new));
         ServerPlayConnectionEvents.JOIN.register((handler,sender,server) -> sync(handler.player,false));
         ServerPlayerEvents.AFTER_RESPAWN.register((old,p,alive) -> sync(p,false));
     }
@@ -48,7 +70,7 @@ final class Willpower {
     static boolean spend(ServerPlayerEntity p) {
         int value=get(p);
         if (value!=Haki.MAX) {
-            p.sendMessage(Text.translatable(value<0 ? "haki.locked" : "haki.empty"),true);
+            p.sendMessage(Text.translatable(value<0 ? "haki.locked" : king(p) ? "haki.empty" : "haki.king_locked"),true);
             return false;
         }
         arm(p);
@@ -57,6 +79,6 @@ final class Willpower {
     }
     static void sync(ServerPlayerEntity p,boolean awaken) {
         if (ServerPlayNetworking.canSend(p,State.ID))
-            ServerPlayNetworking.send(p,new State(get(p),arm(p),Conqueror.remaining(p),awaken));
+            ServerPlayNetworking.send(p,new State(get(p),arm(p),Conqueror.remaining(p),awaken,king(p)));
     }
 }

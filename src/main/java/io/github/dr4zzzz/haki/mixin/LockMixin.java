@@ -23,7 +23,7 @@ abstract class LockMixin {
     @Inject(method="move",at=@At("HEAD"),cancellable=true)
     private void haki$holdPosition(MovementType type,Vec3d motion,CallbackInfo ci) {
         Entity player = (Entity)(Object)this;
-        if (player.getWorld().isClient() && Ritual.locked(player)) {
+        if (player.getWorld().isClient() && Ritual.rooted(player)) {
             player.setVelocity(Vec3d.ZERO);
             ci.cancel();
         }
