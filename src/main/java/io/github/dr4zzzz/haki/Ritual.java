@@ -30,7 +30,7 @@ public final class Ritual {
     private static Vec3d rootAt;
     private static int rootEnd;
     public static boolean rooted(Entity e) {
-        return locked(e) || e!=null && e==rootedBy && e.isAlive() && e.age<rootEnd;
+        return locked(e) || PunchScene.playing(e) || e!=null && e==rootedBy && e.isAlive() && e.age<rootEnd;
     }
     static void domain(ClientPlayerEntity p,int state) {
         if (state==Conqueror.ABORT) rootedBy=null;

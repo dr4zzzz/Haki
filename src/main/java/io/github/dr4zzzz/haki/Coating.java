@@ -22,6 +22,11 @@ public final class Coating {
     private static final boolean KNEEL = false;
     private static final Map<Integer, Integer> timers = new HashMap<>();
     private static final Map<Integer,Integer> hardenAt=new HashMap<>();
+    /** Players who have really earned Advanced Armament. They keep the red lightning. */
+    private static final Set<Integer> masters=new HashSet<>();
+    static boolean advanced(Entity e) { return masters.contains(e.getId()); }
+    /** Put the coating on again from the first frame. */
+    static void again(Entity e) { timers.computeIfPresent(e.getId(),(id,age) -> 1); }
     static final Identifier FLECK = Identifier.of("haki", "textures/entity/fleck.png");
     static final ModelPart SPARK = spark();
     private static ModelPart spark() {
@@ -36,12 +41,13 @@ public final class Coating {
             ctx.client().execute(() -> {
                 var client=ctx.client();
                 if (client.world==null) return;
+                if (state.advanced()) masters.add(state.entityId()); else masters.remove(state.entityId());
                 if (state.agePlusOne() <= 0) {
                     hardenAt.remove(state.entityId());
                     var user=client.world.getEntityById(state.entityId());
                     if (timers.remove(state.entityId())!=null && user!=null && user.isAlive()) {
-                        Dominion.coatingEffect(user,false);
-                        client.world.playSound(user.getX(),user.getY(),user.getZ(),
+                        if (advanced(user)) Dominion.coatingEffect(user,false);
+                        if (!PunchScene.playing(user)) client.world.playSound(user.getX(),user.getY(),user.getZ(),
                                 SoundEvents.BLOCK_AMETHYST_BLOCK_BREAK,SoundCategory.PLAYERS,.55f,.62f,false);
                     }
                 }
@@ -57,7 +63,7 @@ public final class Coating {
                     }
                 }
             }));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { timers.clear(); hardenAt.clear(); });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { timers.clear(); hardenAt.clear(); masters.clear(); });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.world==null || client.isPaused()) return;
             timers.keySet().removeIf(id -> client.world.getEntityById(id)==null);
@@ -68,7 +74,7 @@ public final class Coating {
                 int age=timers.get(e.getKey())-1;
                 if (age<e.getValue() && (age<20 || (user==client.player && Ritual.playing(user)))) return false;
                 if (user.isAlive()) {
-                    Dominion.coatingEffect(user,true);
+                    if (advanced(user)) Dominion.coatingEffect(user,true);
                     client.world.playSound(user.getX(),user.getY(),user.getZ(),SoundEvents.BLOCK_ANVIL_LAND,
                             SoundCategory.PLAYERS,.42f,.62f,false);
                 }
@@ -120,11 +126,12 @@ public final class Coating {
 
     public static void draw(AbstractClientPlayerEntity player, ModelPart pose, boolean left,
                             boolean sleeve, MatrixStack matrices, VertexConsumerProvider buffers, int light) {
-        if (!active(player) || player.isInvisible() || !pose.visible) return;
+        int cell = PunchScene.cell(player);
+        if (cell==PunchPose.BARE || (cell<0 && !active(player)) || player.isInvisible() || !pose.visible) return;
         boolean slim = player.getSkinTextures().model() == SkinTextures.Model.SLIM;
         // Reconstruct the stage from the server timer so new observers see the right frame.
-        int elapsed = elapsed(player);
-        ArmWrap.draw(pose,left,slim,sleeve,matrices,buffers,light,elapsed,elapsed,HakiHud.low(player));
+        int elapsed = cell>=0 ? cell : elapsed(player);
+        ArmWrap.draw(pose,left,slim,sleeve,matrices,buffers,light,elapsed,elapsed,cell<0 && HakiHud.low(player),advanced(player));
     }
 
     private static final class Arms extends FeatureRenderer<AbstractClientPlayerEntity,
@@ -134,8 +141,9 @@ public final class Coating {
         public void render(MatrixStack matrices, VertexConsumerProvider buffers, int light,
                 AbstractClientPlayerEntity player, float angle, float distance, float delta,
                 float animation, float headYaw, float headPitch) {
-            if (!active(player) || player.isInvisible()) return;
-            float age=elapsed(player)+delta;
+            int cell=PunchScene.cell(player);
+            if (cell==PunchPose.BARE || (cell<0 && !active(player)) || player.isInvisible()) return;
+            float age=cell>=0 ? cell : elapsed(player)+delta;
             var model=getContextModel();
             collar(model.body,model.jacket.visible,matrices,buffers,light,
                     Ritual.ease((age-15)/8));

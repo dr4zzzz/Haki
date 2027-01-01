@@ -71,6 +71,7 @@ public final class Haki implements ModInitializer {
         Skyfall.init();
         Willpower.init();
         Foes.init();
+        Trial.init();
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(server -> intake.clear());
         KnotPull.init();
         PayloadTypeRegistry.playS2C().register(Pulse.ID, Pulse.CODEC);

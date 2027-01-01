@@ -11,6 +11,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class HandMixin {
     @Inject(method="renderHand", at=@At("HEAD"), cancellable=true)
     private void haki$hide(Camera camera, float delta, Matrix4f view, CallbackInfo ci) {
-        if (Ritual.playing(camera.getFocusedEntity())) ci.cancel();
+        if (Ritual.playing(camera.getFocusedEntity()) || io.github.dr4zzzz.haki.PunchScene.playing(camera.getFocusedEntity())) ci.cancel();
     }
 }

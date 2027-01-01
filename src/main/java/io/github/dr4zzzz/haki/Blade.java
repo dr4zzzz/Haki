@@ -62,10 +62,20 @@ public final class Blade {
         return new Mask(pixels,tip);
     }
 
+    /** The red belongs to Advanced Armament. Normal Armament wears muted purple in its place. */
+    private static int tone(int red,boolean advanced) {
+        if (advanced) return HakiPalette.accent(red);
+        return switch (red) {
+            case 0xff96112d -> 0xff4e3f66;
+            case 0xff670e24 -> 0xff43355a;
+            default -> 0xff2c213c;
+        };
+    }
+
     // Replace the generated sword once. Bare and coated cells are disjoint, and
     // only exterior edges have side walls, so no vanilla faces compete for depth.
     public static boolean draw(BakedModel original,MatrixStack m,VertexConsumerProvider buffers,
-                               int light,float progress,float age,boolean glint) {
+                               int light,float progress,float age,boolean glint,boolean advanced) {
         if (progress<0 || original.hasDepth() || original.isBuiltin()) return false;
         var sprite=original.getParticleSprite();
         var mask=masks.computeIfAbsent(sprite.getContents(),Blade::mask);
@@ -87,12 +97,12 @@ public final class Blade {
         for (var p:pixels) {
             if (p.along>front) continue;
             int color=p.shade;
-            if (color==0xff670e24 || color==0xff330d20) color=HakiPalette.accent(color);
+            if (color==0xff670e24 || color==0xff330d20) color=tone(color,advanced);
             boolean hot=tick<=19 && front-p.along<.062f;
-            if (hot) color=HakiPalette.accent(p.edge?0xff96112d:0xff330d20);
-            cell(entry,out,p,0.5f,0.5f,hot ? LightmapTextureManager.MAX_LIGHT_COORDINATE : light,color);
+            if (hot) color=tone(p.edge?0xff96112d:0xff330d20,advanced);
+            cell(entry,out,p,0.5f,0.5f,hot && advanced ? LightmapTextureManager.MAX_LIGHT_COORDINATE : light,color);
         }
-        if (frame>=0) {
+        if (advanced && frame>=0) {
             var effect=buffers.getBuffer(RenderLayer.getEntityCutout(HakiPalette.texture(ARC)));
             arc(entry,effect,mask.tip,frame,1);
             arc(entry,effect,mask.tip,frame,-1);

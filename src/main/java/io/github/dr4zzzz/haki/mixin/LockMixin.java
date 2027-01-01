@@ -18,7 +18,7 @@ abstract class LockMixin {
     }
     @Inject(method="changeLookDirection",at=@At("HEAD"),cancellable=true)
     private void haki$holdView(double dx,double dy,CallbackInfo ci) {
-        if (Ritual.locked((Entity)(Object)this)) ci.cancel();
+        if (Ritual.locked((Entity)(Object)this) || io.github.dr4zzzz.haki.PunchScene.playing((Entity)(Object)this)) ci.cancel();
     }
     @Inject(method="move",at=@At("HEAD"),cancellable=true)
     private void haki$holdPosition(MovementType type,Vec3d motion,CallbackInfo ci) {

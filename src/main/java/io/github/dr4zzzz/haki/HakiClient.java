@@ -30,6 +30,7 @@ public final class HakiClient implements ClientModInitializer {
         Dominion.init();
         SkyView.init();
         HakiHud.init();
+        PunchScene.init();
         ClientPlayNetworking.registerGlobalReceiver(Haki.Pulse.ID, (pulse, context) ->
             context.client().execute(() -> {
                 var player = context.client().player;

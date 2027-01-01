@@ -13,5 +13,6 @@ abstract class SkyPoseMixin {
     private void haki$lift(LivingEntity user,float limb,float stride,float age,float yaw,float pitch,CallbackInfo ci){
         io.github.dr4zzzz.haki.KnotView.pose(user,(BipedEntityModel<?>)(Object)this,age);
         SkyView.pose(user,(BipedEntityModel<?>)(Object)this,age);
+        io.github.dr4zzzz.haki.PunchScene.pose(user,(BipedEntityModel<?>)(Object)this);
     }
 }

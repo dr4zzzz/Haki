@@ -20,6 +20,10 @@ abstract class HotbarMixin {
                             ItemStack stack,int seed,CallbackInfo ci) {
         if (SkyView.away(stack)) ci.cancel();
     }
+    @Inject(method="renderCrosshair",at=@At("HEAD"),cancellable=true)
+    private void haki$noCrosshair(DrawContext draw,RenderTickCounter ticks,CallbackInfo ci) {
+        if (io.github.dr4zzzz.haki.PunchScene.playing(net.minecraft.client.MinecraftClient.getInstance().player)) ci.cancel();
+    }
     @Inject(method="renderHeldItemTooltip",at=@At("HEAD"),cancellable=true)
     private void haki$unnamed(DrawContext draw,CallbackInfo ci) {
         if (SkyView.away(currentStack)) ci.cancel();

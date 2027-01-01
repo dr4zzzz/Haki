@@ -39,5 +39,16 @@
   "haki.mace_locked": "Throwing the mace needs Advanced Armament",
   "haki.mace_armament": "Turn on Armament to throw the mace",
   "haki.advanced_on": "Advanced Armament on",
-  "haki.advanced_off": "Advanced Armament off"
+  "haki.advanced_off": "Advanced Armament off",
+  "item.haki.iron_squire": "Iron Squire",
+  "entity.haki.iron_squire": "Iron Squire",
+  "haki.squire.use": "Fill Armament to 100%%, turn it on and hit the Squire",
+  "haki.squire.take": "Sneak + hit to pick it up",
+  "haki.quarter.title": "Advanced Armament",
+  "haki.quarter.1": "A quarter of the way there",
+  "haki.quarter.2": "Halfway there",
+  "haki.quarter.3": "One step left",
+  "haki.quarter.4": "Mastered",
+  "haki.reset": "Advanced Armament steps reset",
+  "subtitles.haki.squire": "Iron Squire shudders"
 }

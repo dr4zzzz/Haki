@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'io.github.dr4zzzz'
-version = '0.1.0-alpha.75-bar-fix'
+version = '0.1.0-alpha.76-iron-squire'
 
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.1'
@@ -34,4 +34,10 @@ tasks.register('checkBalance', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'io.github.dr4zzzz.haki.BalanceCheck'
 }
-check.dependsOn checkMaceSpin, checkBalance
+
+tasks.register('checkPunch', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.dr4zzzz.haki.PunchCheck'
+}
+check.dependsOn checkMaceSpin, checkBalance, checkPunch

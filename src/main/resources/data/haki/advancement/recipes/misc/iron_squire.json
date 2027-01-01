@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_hay": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:hay_block"
+          }
+        ]
+      }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "haki:iron_squire"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_hay"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "haki:iron_squire"
+    ]
+  }
+}

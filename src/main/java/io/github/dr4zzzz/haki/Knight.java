@@ -105,7 +105,7 @@ public final class Knight {
                     ax,ay,z,pitch),player,m,buffers,light,silhouette);
             if (armed && !silhouette) {
                 int localAge=conquer ? elapsed : (int)Math.floor(t-(sword?35:37));
-                ArmWrap.draw(arm,left,slim,true,m,buffers,light,elapsed,localAge,HakiHud.low(player));
+                ArmWrap.draw(arm,left,slim,true,m,buffers,light,elapsed,localAge,HakiHud.low(player),Coating.advanced(player));
             }
             if (sword) {
                 float gripY = ay+8.7f*MathHelper.cos(pitch);
@@ -143,7 +143,7 @@ public final class Knight {
         float age=conquer ? Coating.elapsed(player) : t;
         float progress=conquer ? age/22f : (t-13)/22f;
         if (!Coating.active(player) || !held.isIn(net.minecraft.registry.tag.ItemTags.SWORDS)
-                || !Blade.draw(items.getModel(held,player.getWorld(),player,0),m,buffers,light,progress,age,held.hasGlint()))
+                || !Blade.draw(items.getModel(held,player.getWorld(),player,0),m,buffers,light,progress,age,held.hasGlint(),Coating.advanced(player)))
             items.renderItem(held,ModelTransformationMode.NONE,light,OverlayTexture.DEFAULT_UV,m,buffers,player.getWorld(),0);
         m.pop();
         m.pop();

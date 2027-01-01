@@ -29,5 +29,8 @@
     "sounds": [
       "haki:strike"
     ]
-  }
+  },
+  "squire_wind": { "sounds": [{ "name": "haki:squire_wind", "preload": true }] },
+  "squire_touch": { "sounds": [{ "name": "haki:squire_touch", "preload": true }] },
+  "squire_hit": { "subtitle": "subtitles.haki.squire", "sounds": [{ "name": "haki:squire_hit0", "preload": true }, { "name": "haki:squire_hit1", "preload": true }] }
 }

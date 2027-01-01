@@ -9,10 +9,12 @@ import net.minecraft.util.Identifier;
  * Material and lightning never own the same texel, even during the leading edge. */
 final class ArmWrap {
     private static final Identifier ARM=Dominion.texture("arm_ink"), SLIM=Dominion.texture("slim_ink");
+    // Normal Armament: whole skin pixels, no lightning layer. The red sheets belong to Advanced.
+    private static final Identifier PLAIN=Dominion.texture("normal_arm_ink"), PLAIN_SLIM=Dominion.texture("normal_slim_ink");
     private static final Identifier ARC=Dominion.texture("arm_arc"), THIN=Dominion.texture("slim_arc");
 
     static void draw(ModelPart pose, boolean left, boolean slim, boolean sleeve, MatrixStack matrices,
-                     VertexConsumerProvider buffers, int light, int elapsed, int localAge, boolean low) {
+                     VertexConsumerProvider buffers, int light, int elapsed, int localAge, boolean low, boolean advanced) {
         if (localAge<0 || !pose.visible) return;
         int frame=localAge;
         if (frame>=24) {
@@ -24,9 +26,9 @@ final class ArmWrap {
         pose.rotate(matrices);
         matrices.scale(1/16f,1/16f,1/16f);
         var entry=matrices.peek();
-        wrap(entry,buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(slim?SLIM:ARM)),
+        wrap(entry,buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(advanced ? (slim?SLIM:ARM) : (slim?PLAIN_SLIM:PLAIN))),
                 left,slim,sleeve,frame,light);
-        if (frame!=31) {
+        if (advanced && frame!=31) {
             var arc=HakiPalette.texture(slim?THIN:ARC);
             wrap(entry,buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(arc)),
                     left,slim,sleeve,frame,LightmapTextureManager.MAX_LIGHT_COORDINATE);

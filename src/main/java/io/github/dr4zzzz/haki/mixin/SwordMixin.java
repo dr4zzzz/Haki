@@ -29,6 +29,7 @@ abstract class SwordMixin {
             ci.cancel();return;
         }
         if(SkyView.third(entity,stack,mode,left,matrices,buffers,light)){ci.cancel();return;}
+        if (PunchScene.playing(entity)) { ci.cancel(); return; } // The punch is always a bare fist.
         if (!Coating.active(entity) || !stack.isIn(ItemTags.SWORDS)) return;
         var client = MinecraftClient.getInstance();
         var items = client.getItemRenderer();
@@ -36,7 +37,7 @@ abstract class SwordMixin {
         matrices.push();
         original.getTransformation().getTransformation(mode).apply(left, matrices);
         int elapsed=Coating.elapsed(entity);
-        if (Blade.draw(original,matrices,buffers,light,elapsed/22f,elapsed,stack.hasGlint())) ci.cancel();
+        if (Blade.draw(original,matrices,buffers,light,elapsed/22f,elapsed,stack.hasGlint(),Coating.advanced(entity))) ci.cancel();
         matrices.pop();
     }
 }

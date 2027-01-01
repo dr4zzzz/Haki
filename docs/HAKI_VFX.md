@@ -30,6 +30,14 @@ The 128×80 burst lasts ten ticks. The first four cells expose about 22%, 53%, 7
 5. Animate the position and scale with partial ticks. Sample one crisp sprite cell at a time. Use the attack or terrain to orient the effect. Moving the camera should only change the viewpoint.
 6. Clear the centre first. Separate the outer tips into small clusters and isolated square flecks, leaving the target readable for the next action.
 
+## Two Armament looks (user decision, 1 January 2027)
+
+**Normal Armament** is black with muted dark purple and has **no lightning**: `#0C0812`, `#120E19`, `#100A19`, `#2C213C`, `#43355A`, `#4E3F66`. The arm coating keeps the timing of `haki_arm_ink.png`, but its front moves in whole skin pixels (four texels) with a stepped purple edge. It leaves by the same frames backwards.
+
+**Advanced Armament** gets the original red look back, lightning included. Do not edit, recolour or delete the red sheets in `textures/room/`. Their colours are `#100A19` core, `#330D20` dying branch, `#670E24` blade edge, `#96112D` rim, `#C61938` loudest edge, `#EC5649` hot accent and `#FFF3CC` glint.
+
+Hit effects (cuts, punches, criticals, guards) have not been redesigned for normal Armament yet. The user wants that later.
+
 ## Armament timing
 
 | Event | Sheet | Cell size | Cells | Ticks |

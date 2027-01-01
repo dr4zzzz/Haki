@@ -23,15 +23,20 @@ final class Willpower {
     private static final AttachmentType<Boolean> KING=AttachmentRegistry.create(
             Identifier.of("haki","conqueror"),b -> b.persistent(Codec.BOOL).copyOnDeath());
 
-    // Advanced Armament. Nothing in survival grants it yet; the user will decide how it is earned.
+    // Advanced Armament. Trial grants it after all four steps. Only the first step exists so far.
     private static final AttachmentType<Boolean> ADVANCED=AttachmentRegistry.create(
             Identifier.of("haki","advanced_armament"),b -> b.persistent(Codec.BOOL).copyOnDeath());
     static boolean advanced(ServerPlayerEntity p) {
-        return KnotItem.training(p) || unlocked(p) && Boolean.TRUE.equals(p.getAttached(ADVANCED));
+        return KnotItem.training(p) || mastered(p);
+    }
+    /** Really earned, whatever is carried. Decides between the black and the red look. */
+    static boolean mastered(ServerPlayerEntity p) {
+        return unlocked(p) && Boolean.TRUE.equals(p.getAttached(ADVANCED));
     }
     static void setAdvanced(ServerPlayerEntity p,boolean on) {
         p.setAttached(ADVANCED,on);
         sync(p,false);
+        Armament.refresh(p);
     }
 
     static boolean king(ServerPlayerEntity p) {
@@ -84,6 +89,13 @@ final class Willpower {
                             boolean on=!Boolean.TRUE.equals(p.getAttached(ADVANCED));
                             setAdvanced(p,on);
                             p.sendMessage(Text.translatable(on ? "haki.advanced_on" : "haki.advanced_off"),false);
+                            return 1;
+                        }))
+                        // Operators only: forget the steps, so the Iron Squire counts again.
+                        .then(net.minecraft.server.command.CommandManager.literal("reset").executes(c -> {
+                            var p=c.getSource().getPlayerOrThrow();
+                            Trial.reset(p);
+                            p.sendMessage(Text.translatable("haki.reset"),false);
                             return 1;
                         }))));
         ServerPlayConnectionEvents.JOIN.register((handler,sender,server) -> sync(handler.player,false));

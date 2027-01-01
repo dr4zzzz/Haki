@@ -48,10 +48,11 @@ final class Armament {
         }
     }
 
-    record State(int entityId, int agePlusOne) implements CustomPayload {
-        static final Id<State> ID = new Id<>(Identifier.of("haki", "coating_v2"));
+    record State(int entityId, int agePlusOne, boolean advanced) implements CustomPayload {
+        static final Id<State> ID = new Id<>(Identifier.of("haki", "coating_v3"));
         static final PacketCodec<RegistryByteBuf, State> CODEC = PacketCodec.tuple(
-                PacketCodecs.VAR_INT, State::entityId, PacketCodecs.VAR_INT, State::agePlusOne, State::new);
+                PacketCodecs.VAR_INT, State::entityId, PacketCodecs.VAR_INT, State::agePlusOne,
+                PacketCodecs.BOOL, State::advanced, State::new);
         public Id<State> getId() { return ID; }
     }
 
@@ -129,6 +130,11 @@ final class Armament {
         broadcast(p,1);
         Willpower.sync(p,false);
     }
+    /** Send the coating again after Advanced Armament is gained or lost. */
+    static void refresh(ServerPlayerEntity p) {
+        var session=sessions.get(p);
+        if (session!=null) broadcast(p,session.age+1);
+    }
     static void stop(ServerPlayerEntity p) {
         var session=sessions.remove(p);
         if (session!=null) finish(p,session);
@@ -148,6 +154,6 @@ final class Armament {
 
     private static void send(ServerPlayerEntity viewer, ServerPlayerEntity user, int ticks) {
         if (ServerPlayNetworking.canSend(viewer, State.ID))
-            ServerPlayNetworking.send(viewer, new State(user.getId(), ticks));
+            ServerPlayNetworking.send(viewer, new State(user.getId(), ticks, Willpower.mastered(user)));
     }
 }

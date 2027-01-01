@@ -41,6 +41,43 @@ final class PressureRing {
         }
     }
 
+    // The same grid, sectors and peel order, heavier and in black with muted purple, for the Iron Squire.
+    private static final List<List<Strip>> DARK=new ArrayList<>();
+    static {
+        for(int frame=0;frame<8;frame++){
+            List<Strip> strips=new ArrayList<>();
+            double scatter=Math.max(0,frame-2)/5.0;
+            for(int y=-13;y<13;y++) for(int x=-13;x<13;x++){
+                double a=x+.5,b=y+.5;
+                int sector=(int)((Math.atan2(b,a)+Math.PI)*16/Math.PI);
+                int seed=(sector*11+sector/4*3)%19;
+                double d=9+scatter*scatter*(1+seed*.13)-Math.hypot(a,b);
+                int ink=0;
+                if(d>=0 && d<2.4-.14*frame && seed>=Math.max(0,frame-3)*3) ink=d<1.5 || frame>3 ? 0xff100a19 : 0xff1b1327;
+                else if(d>3.3 && d<4.35 && seed>8+frame) ink=frame<4 ? 0xff4e3f66 : 0xff2c213c;
+                if(ink!=0) strips.add(new Strip(x,y,1,ink));
+            }
+            DARK.add(strips);
+        }
+    }
+    /** @param size final radius in blocks @param turn sixteenths of a half turn, so repeats peel differently */
+    static void dark(MatrixStack.Entry m,VertexConsumerProvider buffers,Vec3d origin,Vec3d normal,double age,double size,int turn){
+        if(age<0 || age>=7)return;
+        double t=Math.min(1,(age+.35)/7),pixel=(.15+size*t*(2-t))/9;
+        // Quarter turns only: the steps must stay level with the world.
+        Vec3d side=normal.crossProduct(new Vec3d(0,1,0)).normalize(),up=side.crossProduct(normal);
+        Vec3d u=(turn&1)==0 ? side : up, v=(turn&1)==0 ? up : side;
+        if((turn&2)!=0) u=u.negate();
+        if((turn&4)!=0) v=v.negate();
+        u=u.multiply(pixel);
+        v=v.multiply(pixel);
+        var out=buffers.getBuffer(INK);
+        for(var row:DARK.get(Math.min(7,(int)(8*t)))){
+            Vec3d a=origin.add(u.multiply(row.x)).add(v.multiply(row.y)),b=a.add(u);
+            Dominion.quad(m,out,a,b,b.add(v),a.add(v),row.ink);
+        }
+    }
+
     static void draw(MatrixStack.Entry m,VertexConsumerProvider buffers,Vec3d origin,Vec3d normal,float age){
         if(age<0 || age>=7)return;
         double t=age/7,r=.15+(normal.y<0?3.3:2.3)*t*(2-t),pixel=r/9;
