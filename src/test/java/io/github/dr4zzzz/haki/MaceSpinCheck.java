@@ -25,15 +25,38 @@ public final class MaceSpinCheck {
                 int rise=MaceSpin.riseTicks(c,MaceSpin.altitude(c)-1,d);
                 check(rise>=6 && rise<=54,"rise length");
             }
-            double prev=MaceSpin.turns(c);
-            for(int j=0;j<=16*(MaceSpin.extra(c)+6);j++){
+            int n=MaceSpin.duration(c);
+            check(n>=3 && n<=12,"release window");
+            check(MaceSpin.stroke(c,0)==0 && MaceSpin.stroke(c,n)==6,"arm stroke");
+            double start=MaceSpin.turns(c),prev=start;
+            for(int j=0;j<=16*n;j++){
                 double theta=MaceSpin.finish(c,j/16.0);
-                check(j!=0 || Math.abs(theta-prev)<1e-8,"first release frame");
-                check(theta+1e-8>=prev,"no reverse spin");
+                check(j!=0 || Math.abs(theta-start)<1e-8,"first release frame");
+                check(j==0 || theta>prev,"no dead stop or reversal");
                 check(theta-prev<.02,"no snap");
-                if(j>=16*(MaceSpin.extra(c)+2)) check(Math.abs(theta-Math.rint(theta))<1e-8,"indexed grip");
                 prev=theta;
             }
+            check(Math.abs(prev-Math.floor(prev)-MaceSpin.EXIT)<1e-8,"release angle");
+            double h=1.e-5;
+            double before=(prev-MaceSpin.finish(c,n-h))/h;
+            double after=(MaceSpin.airborne(c,h)-MaceSpin.EXIT)/h;
+            check(Math.abs((MaceSpin.finish(c,h)-start)/h-MaceSpin.rate(c))<1e-5,"spin continuity");
+            check(Math.abs(before-after)<1e-5,"launch continuity");
+            check(MaceSpin.carry(c,-h)<0 && MaceSpin.carry(c,h)>0,"hand travels through release");
+            check(MaceSpin.airborne(c,MaceSpin.flight(c))==1,"rebound orientation");
+        }
+        // A charge cannot reach full after release. The packed clock can
+        // revisit 200, but the presentation clock fires only once.
+        check(!MaceSpin.burst(false,199,200),"early release");
+        check(MaceSpin.burst(false,200,200),"release on cap");
+        int bright=0;
+        for(int t=0;t<=1200;t++) if(MaceSpin.burst(true,0,t)) bright++;
+        check(bright==MaceSpin.BURST,"single full burst");
+        for(int hand:new int[]{-1,1}){
+            double yaw=Math.toRadians(MaceSpin.wristYaw(hand));
+            // Signed normal toward the eye determines projected rotation.
+            double view=-hand*.535*Math.sin(yaw)+1.2*Math.cos(yaw);
+            check(view<-.18 && view>-.57,"clockwise, edge-on orbit");
         }
         for(int fps:new int[]{24,30,60,144,240}){
             int prior=-1,hits=0;
@@ -41,15 +64,16 @@ public final class MaceSpinCheck {
                 double t=frame*20.0/fps;
                 int loop=(int)Math.max(0,(t-200)/40);
                 double a=t-40*loop;
-                float pitch=.77f+.42f*(float)((MaceSpin.rate(a)-.025)/.15);
-                int pass=MaceSpin.pass(true,a,0,pitch)+7*loop;
-                if(pass!=prior){
+                int pass=MaceSpin.pass(true,a,0)+14*loop;
+                if(pass>prior){
                     check(pass==prior+1,"pass order");
                     prior=pass;
                     hits++;
                 }
             }
-            check(hits==34,"one swoosh per pass at "+fps+" fps");
+            // The 69th sample is already playing at 14 s. Its peak falls
+            // 1.43 ticks later, exactly one quarter into the next revolution.
+            check(hits==69 && prior==68,"half-turn cue timing at "+fps+" fps");
         }
     }
 }

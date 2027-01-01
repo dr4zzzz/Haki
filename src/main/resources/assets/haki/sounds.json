@@ -1,5 +1,12 @@
 {
   "swing": {"sounds":[{"name":"haki:swing0","preload":true},{"name":"haki:swing1","preload":true}]},
+  "swing_1": {"sounds":[{"name":"haki:swing2","preload":true}]},
+  "swing_2": {"sounds":[{"name":"haki:swing3","preload":true},{"name":"haki:swing4","preload":true}]},
+  "swing_3": {"sounds":[{"name":"haki:swing5","preload":true}]},
+  "swing_4": {"sounds":[{"name":"haki:swing6","preload":true},{"name":"haki:swing7","preload":true}]},
+  "swing_5": {"sounds":[{"name":"haki:swing8","preload":true}]},
+  "swing_6": {"sounds":[{"name":"haki:swing9","preload":true},{"name":"haki:swing10","preload":true}]},
+  "swing_7": {"sounds":[{"name":"haki:swing11","preload":true}]},
   "recall": {"sounds":["haki:recall"]},
   "catch_grip": {"sounds":["haki:catch_grip"]},
   "cast": {"sounds":["haki:cast"]},

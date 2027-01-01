@@ -44,7 +44,8 @@ final class Skyfall {
         Vec3d point(){return new Vec3d(x,y,z);}
     }
     private static final Map<ServerPlayerEntity,Cast> casts=new IdentityHashMap<>();
-    static SoundEvent breach,crush,rebound,cast,recall,catchGrip,swing;
+    static SoundEvent breach,crush,rebound,cast,recall,catchGrip;
+    static final SoundEvent[] swings=new SoundEvent[8];
     static boolean busy(ServerPlayerEntity p){return casts.containsKey(p);}
     private static SoundEvent sound(String name){
         Identifier id=Identifier.of("haki",name);
@@ -52,7 +53,8 @@ final class Skyfall {
     }
     static void init(){
         breach=sound("breach"); crush=sound("crush"); rebound=sound("rebound"); cast=sound("cast");
-        recall=sound("recall"); catchGrip=sound("catch_grip"); swing=sound("swing");
+        recall=sound("recall"); catchGrip=sound("catch_grip");
+        for(int i=0;i<swings.length;i++) swings[i]=sound(i==0?"swing":"swing_"+i);
         PayloadTypeRegistry.playC2S().register(Input.ID,PacketCodec.tuple(
                 PacketCodecs.VAR_INT,Input::action,PacketCodecs.VAR_INT,Input::target,Input::new));
         PayloadTypeRegistry.playS2C().register(Frame.ID,PacketCodec.tuple(
@@ -253,7 +255,7 @@ final class Skyfall {
             switch(phase){
                 case THROW -> {
                     at=grip(p);
-                    if(tick>=MaceSpin.THROW_TICKS+MaceSpin.extra(release)){
+                    if(tick>=MaceSpin.duration(release)){
                         at=releasePoint(p);
                         anchor=target.getPos();
                         if(!clear(p,p.getEyePos(),at)) return false;

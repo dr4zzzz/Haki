@@ -200,18 +200,17 @@ public final class SkyView {
             if(t.f.phase()==AIM || t.f.phase()==THROW) swish(mc,t);
         }
     }
-    // One preloaded one-shot per outside pass. Read the same interpolated
+    // The forward and return passes use separate cuts. Read the same interpolated
     // sample as both held renderers, including the last partial turn on release.
     private static void swish(MinecraftClient mc,Track t){
         Frame f=t.f;
         float age=t.age();
         double value=f.phase()==AIM?age:f.release();
-        float speed=(float)((MaceSpin.rate(value)-.025)/.15);
-        float pitch=.77f+.42f*speed;
-        int pass=MaceSpin.pass(f.phase()==AIM,age,f.release(),pitch)+7*t.loops;
+        int pass=MaceSpin.pass(f.phase()==AIM,age,f.release())+14*t.loops;
         if(t.lastPass!=Integer.MIN_VALUE && pass>t.lastPass){
-            float volume=(mc.player.getId()==f.owner()?.64f:.49f)+.16f*speed;
-            sound(mc,f,Skyfall.swing,volume,pitch);
+            int sample=2*MaceSpin.bank(value)+(pass&1);
+            float volume=mc.player.getId()==f.owner()?.84f:.65f;
+            sound(mc,f,Skyfall.swings[sample],volume,MaceSpin.pitch(value));
         }
         // A new packet may shorten the projected arc. Never replay an old sound.
         t.lastPass=Math.max(t.lastPass,pass);
@@ -227,6 +226,12 @@ public final class SkyView {
             t.chargedAt=t.serial;
             sound(mc,f,Conqueror.STRIKE,1.18f,.78f);
         }
+        // The compact aim clock wraps. Only an actual crossing can re-strike,
+        // including when the release packet arrives on the exact cap tick.
+        if(t.serial>0 && (f.phase()==AIM || f.phase()==THROW)
+                && t.serial-t.chargedAt==MaceSpin.FULL
+                && MaceSpin.burst(f.phase()==AIM,f.release(),t.serial-t.chargedAt))
+            sound(mc,f,Conqueror.STRIKE,.96f,1.17f);
         if(f.tick()==0){
             switch(f.phase()){
                 case DIRECT -> sound(mc,f,Skyfall.cast,.78f,1f);
@@ -321,9 +326,17 @@ public final class SkyView {
     // swing and the hand carries through for the first part of the flight.
     private static float load(float a){return ease(a/3.5f)*(1-ease((a-3.5f)/2.5f));}
     private static float follow(float a){return ease((a-3.5f)/2.5f)*(1-ease((a-6)/6));}
-    private static float throwLift(float a){return 84+106*load(a)+8*follow(a);}
+    private static float throwLift(float a,float drive){return 84+(48+26*drive)*load(a)+8*follow(a);}
+    private static float drive(Frame f,float age){
+        if(f.phase()==AIM) return (float)MaceSpin.drive(age);
+        return f.phase()==THROW || f.phase()==DIRECT ? (float)MaceSpin.drive(f.release()) : 0;
+    }
+    private static float carry(Frame f,float age){
+        if(f.phase()==THROW) return MaceSpin.carry(f.release(),age-MaceSpin.duration(f.release()));
+        return f.phase()==DIRECT ? MaceSpin.carry(f.release(),age) : 0;
+    }
     private static float sweepTime(Frame f,float a){
-        if(f.phase()==THROW) return Math.max(0,a-MaceSpin.extra(f.release()));
+        if(f.phase()==THROW) return MaceSpin.stroke(f.release(),a);
         return f.phase()==DIRECT?6+6*a/f.flight():0;
     }
     private static float spin(Frame f,float a){
@@ -336,7 +349,7 @@ public final class SkyView {
     }
     private static float swingWeight(Frame f,float a){
         if(f.phase()==AIM) return ease(a/8);
-        if(f.phase()==THROW) return ease((f.release()+a)/8)*(1-ease(sweepTime(f,a)/2.25f));
+        if(f.phase()==THROW) return ease((f.release()+a)/8)*(1-ease((sweepTime(f,a)-1)/5));
         return 0;
     }
     private static float shock(Frame f,float a){
@@ -360,6 +373,12 @@ public final class SkyView {
         }
         return q;
     }
+    private static org.joml.Quaternionf windingGrip(float h,float sweep,float theta){
+        // Positive roll in this local plane carries the head forward over the
+        // top and clockwise down the outer side. Leave the throw pose intact.
+        float yaw=MathHelper.lerp(ease((sweep-3)/3),MaceSpin.wristYaw(h),-90f);
+        return new org.joml.Quaternionf().rotationY(yaw*.0174533f).rotateZ(45*.0174533f+theta);
+    }
     private static org.joml.Vector3f palm(float h,float angle,float time,float weight,float recoil){
         float bend=(float)Math.toRadians(angle),back=load(time),push=follow(time);
         float x=h*(.56f-weight*.18f+.10f*back-.17f*push);
@@ -370,7 +389,7 @@ public final class SkyView {
     private static float lift(Track t,float a){
         return switch(t.f.phase()){
             case CHARGE -> 84*ease(a/22)-8*(float)Math.sin(Math.PI*ease(a/9));
-            case AIM,THROW -> throwLift(sweepTime(t.f,a))+4*shock(t.f,a);
+            case AIM,THROW -> throwLift(sweepTime(t.f,a),drive(t.f,a))+4*shock(t.f,a);
             case DIRECT -> {
                 float u=6*a/t.f.flight();
                 yield 92-61*ease(u/6)-15*ease(u/2)*(1-ease((u-2)/4));
@@ -394,16 +413,17 @@ public final class SkyView {
         float time=sweepTime(t.f,a),back=load(time),push=follow(time);
         float h=right?1:-1;
         float theta=spin(t.f,a),w=swingWeight(t.f,a);
-        float across=w*(float)Math.sin(theta),down=w*(float)Math.cos(theta);
-        arm.pitch+=.083f*down-.088f*w;
-        float yaw=h*(-.13f+.28f*back-.06f*push+.085f*across);
-        float roll=h*(.09f+.19f*back-.07f*push-.13f*across+.05f*down);
+        float power=drive(t.f,a),drag=carry(t.f,a),orbit=w*(.65f+.7f*power);
+        float across=orbit*(float)Math.sin(theta),down=orbit*(float)Math.cos(theta);
+        arm.pitch+=.083f*down-.088f*w+.23f*drag;
+        float yaw=h*(-.13f+.28f*back-.06f*push+.085f*across-.24f*drag);
+        float roll=h*(.09f+.19f*back-.07f*push-.13f*across+.05f*down-.18f*drag);
         arm.yaw=MathHelper.lerp(weight,arm.yaw,yaw);
         arm.roll=MathHelper.lerp(weight,arm.roll,roll);
         if(time>0){
-            arm.pivotZ=1.12f*back-.98f*push;
+            arm.pivotZ=(.78f+.65f*power)*back-.98f*push-1.2f*drag;
             var balance=right?model.leftArm:model.rightArm;
-            balance.pitch+=.31f*push-.68f*back;
+            balance.pitch+=.31f*push-(.43f+.36f*power)*back+.21f*drag;
             balance.roll-=h*(.19f*back+.12f*push);
         }
     }
@@ -426,20 +446,22 @@ public final class SkyView {
         float recoil=phase==CATCH?ease(a/3)*(1-ease((a-3)/5)):0;
         var handPos=palm(h,angle,time,weight,recoil);
         float theta=spin(t.f,a),w=swingWeight(t.f,a);
-        float across=w*(float)Math.sin(theta),down=w*(float)Math.cos(theta);
+        float power=drive(t.f,a),drag=carry(t.f,a),orbit=w*(.65f+.7f*power);
+        float across=orbit*(float)Math.sin(theta),down=orbit*(float)Math.cos(theta);
         // Clear the reticle and counter the head's mass with a small wrist orbit.
         // Both the forearm and the handle share this moving pivot.
-        handPos.add(h*(.155f*w-.043f*across),
-                .19f*w-.038f*down-.052f*shock(t.f,a),-.23f*w-.026f*across);
+        handPos.add(h*(.155f*w-.17f*drag)-.021f*across,
+                .19f*w-.038f*down-.052f*shock(t.f,a)-.095f*drag-.09f*load(time),
+                -.255f*w+.046f*across-.235f*drag);
         var mc=MinecraftClient.getInstance();
         m.push();
         m.translate(handPos.x,handPos.y,handPos.z);
         // Render the actual skin and sleeve with their wrist at the grip.
         if(weight>.02f && !p.isInvisible() && mc.getEntityRenderDispatcher().getRenderer(p) instanceof PlayerEntityRenderer renderer){
             m.push();
-            m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(h*(22-8*load(time)+7*follow(time)+5*down)));
-            m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(h*(14*load(time)-6*follow(time)-9*across)));
-            m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-42-angle*.24f-13*follow(time)+14*load(time)));
+            m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(h*(22-8*load(time)+7*follow(time)+5*down+14*drag)));
+            m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(h*(14*load(time)-6*follow(time)-9*across-16*drag)));
+            m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-42-angle*.24f-13*follow(time)+14*load(time)-17*drag));
             m.translate(0,-.6*(1-weight),.38*(1-weight));
             m.translate(h*.3125,-.68,0);
             if(left) renderer.renderLeftArm(m,buffers,light,p); else renderer.renderRightArm(m,buffers,light,p);
@@ -454,7 +476,9 @@ public final class SkyView {
             m.translate(h*pose.translation.x*idle,pose.translation.y*idle,pose.translation.z*idle);
             var rotation=new org.joml.Quaternionf().rotationXYZ(
                     pose.rotation.x*.0174533f,h*pose.rotation.y*.0174533f,h*pose.rotation.z*.0174533f);
-            var grip=wrist(h,angle,time,recoil).rotateZ(-theta);
+            var grip=wrist(h,angle,time,recoil);
+            if(phase==CHARGE) grip.slerp(windingGrip(h,0,0),ease((a-14)/12));
+            else if(phase==AIM || phase==THROW) grip=windingGrip(h,time,theta);
             m.multiply(rotation.slerp(grip,weight));
             m.scale(pose.scale.x*idle+.68f*weight,pose.scale.y*idle+.68f*weight,pose.scale.z*idle+.68f*weight);
             m.translate(.22*weight,.22*weight,0);
@@ -499,7 +523,7 @@ public final class SkyView {
                 if(phase==MISS) size=MathHelper.lerp(ease(age/3),t.baseSize,size);
                 // The sprite's local Z is its face normal. Put it across the
                 // throw, then tumble around that normal so the head goes forward.
-                float turn=launch?34+326*age/t.f.flight():spin;
+                float turn=launch?(float)(360*MaceSpin.airborne(t.f.release(),age)):spin;
                 var orientation=new org.joml.Quaternionf().rotationY((t.heading+90)*.0174533f)
                         .rotateX(-1.18f*height).rotateZ((45+turn)*.0174533f);
                 if((phase==MISS || recall && t.earlyRecall) && t.missRotation!=null)
@@ -510,7 +534,7 @@ public final class SkyView {
                 if(first && grip>0){
                     // Match the held renderer's FOV, pivot and wrist at both boundaries.
                     float ratio=MathHelper.clamp(t.handFov/Math.abs(ctx.projectionMatrix().m11()),.45f,2.5f);
-                    float angle=launch?throwLift(6):93,h=p.getMainArm()==Arm.RIGHT?1:-1;
+                    float angle=launch?92:93,h=p.getMainArm()==Arm.RIGHT?1:-1;
                     float time=launch?6:0;
                     var wrist=wrist(h,angle,time,0);
                     var offset=new org.joml.Vector3f(.22f,.22f,0).mul(.68f).rotate(wrist)
@@ -572,7 +596,7 @@ public final class SkyView {
         m.push();
         model.getTransformation().getTransformation(mode).apply(left,m);
         m.translate(-.22,-.22,0);
-        m.multiply(RotationAxis.POSITIVE_Z.rotation(-spin(t.f,t.age())));
+        m.multiply(RotationAxis.POSITIVE_Z.rotation(spin(t.f,t.age())));
         m.translate(.22,.22,0);
         renderer.renderItem(owner,stack,ModelTransformationMode.NONE,false,m,buffers,
                 owner.getWorld(),light,OverlayTexture.DEFAULT_UV,owner.getId());
@@ -592,9 +616,8 @@ public final class SkyView {
             frame(mat,buffers,sprite("grip"),new Vec3d(0,-.75,sign*.038),
                     new Vec3d(.75,0,0),new Vec3d(0,1.5,0),f,tint);
         }
-        // One tiny head glint at the cap. Use the unwrapped contact clock so
-        // holding past ten seconds never retriggers it on the 40-tick loop.
-        if(contact>=MaceSpin.FULL && contact<MaceSpin.FULL+3){
+        boolean full=MaceSpin.burst(stage==AIM,t.f.release(),contact);
+        if(full && contact<MaceSpin.FULL+3){
             var out=buffers.getBuffer(RenderLayer.getEntityCutoutNoCull(Coating.FLECK));
             double s=1.0/32, r=(5-2*(int)(contact-MaceSpin.FULL))*s;
             for(int sign=-1;sign<=1;sign+=2){
@@ -603,18 +626,46 @@ public final class SkyView {
                 glint(mat,out,head,s*.5,r);
             }
         }
-        if(stage!=AIM || contact>=7) return;
+        if(!full && (stage!=AIM || contact>=7)) return;
         // Invert the wrist transform so the room's bolt stays upright as the
         // wrist kicks back. Anchor the bottom row to the top of the mace.
         var inv=new org.joml.Matrix4f(mat.getPositionMatrix()).invert();
         var vertical=new org.joml.Vector3f(0,1,0);
-        if(!first) vertical.rotate(new org.joml.Quaternionf(MinecraftClient.getInstance().gameRenderer.getCamera().getRotation()).conjugate());
+        var lateral=new org.joml.Vector3f(1,0,0);
+        if(!first){
+            var mc=MinecraftClient.getInstance();
+            var camera=new org.joml.Quaternionf(mc.gameRenderer.getCamera().getRotation()).conjugate();
+            // Use the caster's axis in the world so observers see the same flash.
+            lateral.rotateY(t.heading*.0174533f);
+            lateral.rotate(camera);
+            vertical.rotate(camera);
+        }
         inv.transformDirection(vertical);
-        var side=inv.transformDirection(new org.joml.Vector3f(1,0,0));
-        Vec3d up=new Vec3d(vertical.x,vertical.y,vertical.z).multiply(first?1.85:10);
-        Vec3d right=new Vec3d(side.x,side.y,side.z).multiply(first?.44:2.35);
-        frame(mat,buffers,sprite("fork"),new Vec3d(.23,.23,.047*hand),right,up,
-                Math.min(7,(int)(age*8/7)),HakiPalette.lightning<0?(age<4?0xffd3afba:0xff865464):(age<4?0xffffffff:0xff999999));
+        inv.transformDirection(lateral);
+        Vec3d up=new Vec3d(vertical.x,vertical.y,vertical.z);
+        Vec3d right=new Vec3d(lateral.x,lateral.y,lateral.z);
+        if(full){
+            // At ten seconds the twentieth revolution ends with the head up.
+            // Undo subsequent spin for the shed branches, keeping the cross on the metal.
+            float elapsed=contact-MaceSpin.FULL;
+            double theta=spin(t.f,age),c=Math.cos(theta),s=Math.sin(theta);
+            Vec3d origin=new Vec3d(.45*(c+s)-.22,.45*(c-s)-.22,0);
+            if(elapsed<4){
+                frame(mat,buffers,sprite("fork"),origin,right.multiply(first?.38:1.95),
+                        up.multiply(first?1.6:8),Math.min(7,(int)(elapsed*2)),0xffffffff);
+            }
+            // The same ten cutout cells as the Alpha 60 outward knot break.
+            double width=first?.53:1.68, height=width*80/128;
+            int cell=Math.min(9,(int)(elapsed*10/MaceSpin.BURST));
+            Vec3d x=right.multiply(width),y=up.multiply(height);
+            Vec3d l=origin.subtract(x),r=origin.add(x);
+            Dominion.tile(mat,buffers.getBuffer(sprite("awakening")),
+                    l.add(y),r.add(y),r.subtract(y),l.subtract(y),0,(cell+.002f)/10,1,(cell+.998f)/10,0xffffffff);
+        } else {
+            frame(mat,buffers,sprite("fork"),new Vec3d(.23,.23,.047*hand),
+                    right.multiply(first?.44:2.35),up.multiply(first?1.85:10),
+                    Math.min(7,(int)(age*8/7)),HakiPalette.lightning<0?(age<4?0xffd3afba:0xff865464):(age<4?0xffffffff:0xff999999));
+        }
     }
 
     private static void glint(MatrixStack.Entry mat,VertexConsumer out,Vec3d p,double x,double y){

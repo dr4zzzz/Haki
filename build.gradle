@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'io.github.dr4zzzz'
-version = '0.1.0-alpha.63-windup-test'
+version = '0.1.0-alpha.64-rope-test'
 
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.1'
