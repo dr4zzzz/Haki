@@ -139,10 +139,14 @@ public final class SkyView {
         var mc=MinecraftClient.getInstance();
         var p=mc.player;
         if(p==null || p.isSpectator() || !p.getMainHandStack().isOf(Items.MACE)
-                || !HakiHud.unlocked() || !ClientPlayNetworking.canSend(Input.ID)) return false;
+                || !HakiHud.advanced() || !ClientPlayNetworking.canSend(Input.ID)) return false;
         ItemStack other=p.getOffHandStack();
         if(!other.isEmpty() && (p.isSneaking() || other.getItem() instanceof BlockItem
                 && mc.crosshairTarget!=null && mc.crosshairTarget.getType()==net.minecraft.util.hit.HitResult.Type.BLOCK)) return false;
+        if(!Coating.active(p)){
+            if(other.isEmpty()) p.sendMessage(net.minecraft.text.Text.translatable("haki.mace_armament"),true);
+            return false;
+        }
         if(scene!=mc.world){reset();scene=mc.world;}
         if(!waitRelease && !busy() && !Ritual.playing(p) && !p.isUsingItem() && mc.options.useKey.isPressed()){
             held=true;ready=choice=-1;started=clock;

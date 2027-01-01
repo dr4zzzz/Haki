@@ -24,6 +24,17 @@ final class Willpower {
     private static final AttachmentType<Boolean> KING=AttachmentRegistry.create(
             Identifier.of("haki","conqueror"),b -> b.persistent(Codec.BOOL).copyOnDeath());
 
+    // Advanced Armament. Nothing in survival grants it yet; the user will decide how it is earned.
+    private static final AttachmentType<Boolean> ADVANCED=AttachmentRegistry.create(
+            Identifier.of("haki","advanced_armament"),b -> b.persistent(Codec.BOOL).copyOnDeath());
+    static boolean advanced(ServerPlayerEntity p) {
+        return KnotItem.training(p) || unlocked(p) && Boolean.TRUE.equals(p.getAttached(ADVANCED));
+    }
+    static void setAdvanced(ServerPlayerEntity p,boolean on) {
+        p.setAttached(ADVANCED,on);
+        sync(p,false);
+    }
+
     static boolean king(ServerPlayerEntity p) {
         return unlocked(p) && !Boolean.FALSE.equals(p.getAttached(KING));
     }
@@ -52,15 +63,30 @@ final class Willpower {
     static void setArm(ServerPlayerEntity p,int ticks) {
         p.setAttached(ARM,Math.max(0,Math.min(CAP,ticks)));
     }
-    record State(int charge,int armTicks,int recovery,boolean awaken,boolean king) implements CustomPayload {
-        static final Id<State> ID=new Id<>(Identifier.of("haki","meter_v3"));
+    record State(int charge,int armTicks,int recovery,boolean awaken,boolean king,boolean advanced) implements CustomPayload {
+        static final Id<State> ID=new Id<>(Identifier.of("haki","meter_v4"));
         public Id<State> getId() { return ID; }
     }
     static void init() {
         PayloadTypeRegistry.playS2C().register(State.ID,PacketCodec.tuple(
                 PacketCodecs.VAR_INT,State::charge,PacketCodecs.VAR_INT,State::armTicks,
                 PacketCodecs.VAR_INT,State::recovery,
-                PacketCodecs.BOOL,State::awaken,PacketCodecs.BOOL,State::king,State::new));
+                PacketCodecs.BOOL,State::awaken,PacketCodecs.BOOL,State::king,PacketCodecs.BOOL,State::advanced,State::new));
+        // Operators only: toggles Advanced Armament on yourself, to test the real costs.
+        net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher,access,env) ->
+                dispatcher.register(net.minecraft.server.command.CommandManager.literal("haki")
+                        .requires(s -> s.hasPermissionLevel(2))
+                        .then(net.minecraft.server.command.CommandManager.literal("advanced").executes(c -> {
+                            var p=c.getSource().getPlayerOrThrow();
+                            if (!unlocked(p)) {
+                                p.sendMessage(Text.translatable("haki.locked"),false);
+                                return 0;
+                            }
+                            boolean on=!Boolean.TRUE.equals(p.getAttached(ADVANCED));
+                            setAdvanced(p,on);
+                            p.sendMessage(Text.translatable(on ? "haki.advanced_on" : "haki.advanced_off"),false);
+                            return 1;
+                        }))));
         ServerPlayConnectionEvents.JOIN.register((handler,sender,server) -> sync(handler.player,false));
         ServerPlayerEvents.AFTER_RESPAWN.register((old,p,alive) -> sync(p,false));
     }
@@ -79,6 +105,6 @@ final class Willpower {
     }
     static void sync(ServerPlayerEntity p,boolean awaken) {
         if (ServerPlayNetworking.canSend(p,State.ID))
-            ServerPlayNetworking.send(p,new State(get(p),arm(p),Conqueror.remaining(p),awaken,king(p)));
+            ServerPlayNetworking.send(p,new State(get(p),arm(p),Conqueror.remaining(p),awaken,king(p),advanced(p)));
     }
 }

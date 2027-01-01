@@ -35,5 +35,9 @@
   "haki.no_target": "No enemies in range. Your charge was kept.",
   "haki.mace_cost": "Throwing the mace needs at least 5 seconds of Armament",
   "death.attack.haki.mace": "%1$s was crushed by %2$s’s thrown mace",
-  "death.attack.haki.mace.item": "%1$s was crushed by %2$s using %3$s"
+  "death.attack.haki.mace.item": "%1$s was crushed by %2$s using %3$s",
+  "haki.mace_locked": "Throwing the mace needs Advanced Armament",
+  "haki.mace_armament": "Turn on Armament to throw the mace",
+  "haki.advanced_on": "Advanced Armament on",
+  "haki.advanced_off": "Advanced Armament off"
 }

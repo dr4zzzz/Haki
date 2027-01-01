@@ -6,7 +6,7 @@
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
-- Version `0.1.0-alpha.69-balance`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
+- Version `0.1.0-alpha.70-advanced-armament`: see the newest run for branch `alpha-69-balance`. It runs `checkMaceSpin` and `checkBalance`, then starts a server with the mod.
 - https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-69-balance
 
 ## Momentum throw: implemented in alpha.64
@@ -59,8 +59,16 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - The Training Knot and Knot Testers are unchanged on purpose. The user develops with them.
 - Not done: the other numbered ideas from the review (among them half meters on death, bosses taking all four strikes, incoming-mace warning, cooldown surviving a restart).
 
+## alpha.70 (same branch): the mace throw belongs to Advanced Armament
+- User decision: the **whole** mace throw works only with Advanced Armament. There is no basic throw. This replaces "needs awakened Haki" in alpha.69.
+- It needs `Willpower.advanced` and Armament switched on from the start of the charge until release. Losing Armament mid-charge cancels the throw at no extra cost. Without Advanced Armament a mace is a plain vanilla mace.
+- Armament drains while charging, on top of the 5-15 s launch cost.
+- Throws ignore Protection enchantments (`bypasses_enchantments`). Armour, Resistance and shields still work. One third damage to players is unchanged, and so is damage to mobs.
+- **How it is earned is undecided**: nothing in survival grants it. The Training Knot includes it. `/haki advanced` (operators) toggles it on an awakened player, to test real costs. Call `Willpower.setAdvanced(p,true)` from the eventual unlock.
+
 ## Still to check in game
-- alpha.69: everything above; none of it has been played. Especially shield timing, offhand use, and throws against armoured players, which may now be too weak.
+- alpha.70: throw refused with Armament off, cancelled when it runs out mid-charge, and damage against Protection IV.
+- alpha.69: everything above; none of it has been played. Especially shield timing and offhand use.
 - alpha.68: frame look on real mobs, and that frames do not hitch on slower graphics cards.
 - Frames on armour, slimes, very large or very close targets. Swing loudness; slot empty in flight, back on catch; Q, F, number keys and shift-click on it; dying and disconnecting mid-throw (exactly one mace each time).
 - Early, middle and full-charge releases at several points in the spin.
@@ -72,4 +80,4 @@ All gameplay numbers are in `Balance.java`; `BalanceCheck` tests them. `Foes.jav
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User tests the alpha.69 JAR.
+User tests the alpha.70 JAR, then decides how Advanced Armament is earned.

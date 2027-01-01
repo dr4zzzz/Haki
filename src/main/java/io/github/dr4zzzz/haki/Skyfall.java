@@ -200,9 +200,10 @@ public final class Skyfall {
             if(in.action==BEGIN && !p.isRemoved() && p.isAlive() && !p.isSpectator()
                     && p.getMainHandStack().isOf(Items.MACE) && !p.isUsingItem()
                     && !Conqueror.busy(p)){
-                if(!KnotItem.training(p) && Willpower.arm(p)<Balance.MACE_TAP){
-                    p.sendMessage(net.minecraft.text.Text.translatable(
-                            Willpower.unlocked(p)?"haki.mace_cost":"haki.locked"),true);
+                String refusal=!Willpower.advanced(p) ? "haki.mace_locked" : !Armament.active(p) ? "haki.mace_armament"
+                        : !KnotItem.training(p) && Willpower.arm(p)<Balance.MACE_TAP ? "haki.mace_cost" : null;
+                if(refusal!=null){
+                    p.sendMessage(net.minecraft.text.Text.translatable(refusal),true);
                     return;
                 }
                 casts.put(p,new Cast(p));
@@ -302,7 +303,8 @@ public final class Skyfall {
         boolean advance(){
             if(p.isRemoved() || !p.isAlive() || p.isSpectator() || p.getWorld()!=world) return false;
             tick++;
-            if(phase<=THROW && !held()) return false;
+            // Armament has to stay on until the mace leaves the hand.
+            if(phase<=THROW && (!held() || !Armament.active(p))) return false;
             if(phase>=DIRECT && phase<=FALL && !held()){miss();return true;}
             if(phase<=AIM){
                 at=grip(p);

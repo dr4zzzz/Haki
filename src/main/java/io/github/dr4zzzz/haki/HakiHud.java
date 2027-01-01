@@ -23,11 +23,12 @@ final class HakiHud {
     private static final float TARGET_SCALE=1.2f;
     private static int flowTick=-1;
     private static float fill, armFill;
-    private static boolean shown=true,practice,king;
+    private static boolean shown=true,practice,king,advanced;
     private static KeyBinding toggle;
     static boolean low(net.minecraft.entity.Entity player) {
         return player==MinecraftClient.getInstance().player && !practice && armTicks<15*Willpower.UNIT;
     }
+    static boolean advanced() { return advanced || practice; }
     static boolean unlocked() { return charge>=0 || practice; }
 
     static void init() {
@@ -35,7 +36,7 @@ final class HakiHud {
         toggle=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.haki.hud",
                 InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_V,"category.haki"));
         ClientPlayConnectionEvents.DISCONNECT.register((handler,mc) -> {
-            charge=flowTick=-1; armFill=fill=armTicks=recovery=0; practice=false; shown=true;
+            charge=flowTick=-1; armFill=fill=armTicks=recovery=0; practice=king=advanced=false; shown=true;
         });
         ClientPlayNetworking.registerGlobalReceiver(Willpower.State.ID,(state,ctx) ->
             ctx.client().execute(() -> {
@@ -45,6 +46,7 @@ final class HakiHud {
                 }
                 charge=state.charge();
                 king=state.king();
+                advanced=state.advanced();
                 armTicks=state.armTicks();
                 recovery=state.recovery();
 
