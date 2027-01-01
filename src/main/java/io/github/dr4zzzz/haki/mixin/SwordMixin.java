@@ -18,14 +18,14 @@ abstract class SwordMixin {
     @Inject(method="renderFirstPersonItem",at=@At("HEAD"),cancellable=true)
     private void haki$mace(net.minecraft.client.network.AbstractClientPlayerEntity p,float dt,float pitch,
             net.minecraft.util.Hand hand,float swing,ItemStack item,float equip,MatrixStack m,VertexConsumerProvider out,int light,CallbackInfo ci){
-        if(SkyView.hand(p,hand,item,dt,m,out,light)) ci.cancel();
+        if(KnotView.hands(p,hand,dt,m,out,light) || SkyView.hand(p,hand,item,dt,m,out,light)) ci.cancel();
     }
     @Inject(method = "renderItem(Lnet/minecraft/entity/LivingEntity;Lnet/minecraft/item/ItemStack;Lnet/minecraft/client/render/model/json/ModelTransformationMode;ZLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
             at = @At("HEAD"), cancellable=true)
     private void haki$blade(LivingEntity entity, ItemStack stack, ModelTransformationMode mode,
             boolean left, MatrixStack matrices, VertexConsumerProvider buffers, int light, CallbackInfo ci) {
         if ((mode==ModelTransformationMode.THIRD_PERSON_LEFT_HAND || mode==ModelTransformationMode.THIRD_PERSON_RIGHT_HAND)
-                && SkyView.absent(entity,left?net.minecraft.util.Arm.LEFT:net.minecraft.util.Arm.RIGHT,stack)){
+                && (KnotView.playing(entity) || SkyView.absent(entity,left?net.minecraft.util.Arm.LEFT:net.minecraft.util.Arm.RIGHT,stack))){
             ci.cancel();return;
         }
         SkyView.third(entity,stack,mode,left,matrices,buffers);

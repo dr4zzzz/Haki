@@ -49,7 +49,7 @@ public final class HakiClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::update);
         HudRenderCallback.EVENT.register((draw, counter) -> {
             var p = MinecraftClient.getInstance().player;
-            if (!Ritual.playing(p) && !HakiHud.unlocked()) render(draw);
+            if (!Ritual.playing(p) && !KnotView.playing(p) && !HakiHud.unlocked()) render(draw);
         });
     }
 

@@ -43,17 +43,11 @@ final class KnotItem extends Item {
         }
         if (player instanceof ServerPlayerEntity p) {
             if (Conqueror.locked(p)) return TypedActionResult.fail(stack);
-            if (!stack.isOf(Haki.TEST_KNOT)) {
-                if (Willpower.unlocked(p)) {
-                    p.sendMessage(Text.translatable("haki.known"),true);
-                    return TypedActionResult.fail(stack);
-                }
-                Willpower.set(p,Haki.MAX);
-                Willpower.setArm(p,Willpower.CAP);
-                stack.decrement(1);
-                player.getInventory().markDirty();
+            if (!stack.isOf(Haki.TEST_KNOT) && Willpower.unlocked(p)) {
+                p.sendMessage(Text.translatable("haki.known"),true);
+                return TypedActionResult.fail(stack);
             }
-            Willpower.sync(p,true);
+            if (!KnotPull.begin(p,hand,stack)) return TypedActionResult.fail(stack);
             world.playSound(null,p.getBlockPos(),SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
                     SoundCategory.PLAYERS,0.9f,0.72f);
         }

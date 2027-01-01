@@ -10,7 +10,6 @@ import net.minecraft.client.option.KeyBinding;
 import net.minecraft.particle.*;
 import org.joml.Vector3f;
 import net.minecraft.client.util.InputUtil;
-import net.minecraft.item.ItemStack;
 import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.util.Identifier;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -20,9 +19,8 @@ import net.minecraft.util.math.*;
 import org.lwjgl.glfw.GLFW;
 
 final class HakiHud {
-    private static int charge=-1,recovery,age=-1,armTicks;
-    // Cue flight from the visible burst, independent of lingering particle lifetimes.
-    private static final int BURST=24, DEPART=BURST+6, DOCK=DEPART+10;
+    private static int charge=-1,recovery,armTicks;
+    private static final int BURST=KnotPull.CLOSE;
     private static final Identifier STATUS = Identifier.of("haki","textures/gui/status.png");
     private static final Identifier FLOW = Identifier.of("haki","textures/gui/knot_flow.png");
     private static final float TARGET_SCALE=1.2f;
@@ -30,17 +28,17 @@ final class HakiHud {
     private static float fill, armFill;
     private static boolean shown=true,practice;
     private static KeyBinding toggle;
-    private static ItemStack knot;
     static boolean low(net.minecraft.entity.Entity player) {
         return player==MinecraftClient.getInstance().player && !practice && armTicks<15*Willpower.UNIT;
     }
     static boolean unlocked() { return charge>=0 || practice; }
 
     static void init() {
+        KnotView.init();
         toggle=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.haki.hud",
                 InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_V,"category.haki"));
         ClientPlayConnectionEvents.DISCONNECT.register((handler,mc) -> {
-            charge=age=flowTick=-1; armFill=fill=armTicks=recovery=0; practice=false; shown=true;
+            charge=flowTick=-1; armFill=fill=armTicks=recovery=0; practice=false; shown=true;
         });
         ClientPlayNetworking.registerGlobalReceiver(Willpower.State.ID,(state,ctx) ->
             ctx.client().execute(() -> {
@@ -51,11 +49,7 @@ final class HakiHud {
                 charge=state.charge();
                 armTicks=state.armTicks();
                 recovery=state.recovery();
-                if (state.awaken()) {
-                    knot=new ItemStack(Haki.KNOT);
-                    Haki.setCharge(knot,Haki.MAX);
-                    age=0; shown=true; armFill=fill=0;
-                }
+
             }));
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             var p=mc.player;
@@ -68,17 +62,7 @@ final class HakiHud {
             if (recovery>0) recovery--;
             if (!practice && Coating.active(p) && armTicks>0) armTicks--;
             flowTick=full() ? (flowTick+1)%42 : -1;
-            if (age>=0) {
-                age++;
-                awaken(mc);
-                if (age==DOCK) {
-                    p.playSound(SoundEvents.ENTITY_PLAYER_LEVELUP,0.48f,1.18f);
-                    p.sendMessage(Text.literal(practice ? "Training preview  •  " : "Haki awakened  •  ")
-                            .append(toggle.getBoundKeyLocalizedText()).append("  Toggle HUD"),true);
-                }
-                if (age>=DOCK+8) age=-1;
-            }
-            if (age<0 || age>=DEPART) {
+            if (!KnotView.closing(p)) {
                 fill=advance(fill,practice ? Haki.MAX : Math.max(0,charge));
                 armFill=advance(armFill,practice ? Willpower.CAP : armTicks);
             }
@@ -90,7 +74,7 @@ final class HakiHud {
             new Vector3f(0.92f,0.055f,0.10f),new Vector3f(0.24f,0.015f,0.05f),0.68f);
 
     // Emit once per game tick. Vanilla owns movement, fading and particle settings.
-    private static void awaken(MinecraftClient mc) {
+    static void pullTick(MinecraftClient mc,int age) {
         var p=mc.player;
         var world=mc.world;
         if (p==null || world==null || age>BURST) return;
@@ -114,10 +98,15 @@ final class HakiHud {
             }
         }
         if (age==BURST) {
+            shown=true;
+            p.playSound(Skyfall.crush,.54f,1.22f);
+            p.playSound(SoundEvents.ENTITY_PLAYER_LEVELUP,.48f,1.18f);
+            p.sendMessage(Text.literal(practice ? "Training preview  •  " : "Haki awakened  •  ")
+                .append(toggle.getBoundKeyLocalizedText()).append("  Toggle HUD"),true);
             for (int i=0;i<16;i++) {
                 double a=i*Math.PI/8;
                 Vec3d v=right.multiply(Math.cos(a)).add(up.multiply(Math.sin(a))).multiply(i%2==0 ? 0.065 : 0.035);
-                world.addParticle(i%4==0 ? ParticleTypes.END_ROD : ParticleTypes.WAX_ON,
+                world.addParticle(i%4==0 ? ParticleTypes.END_ROD : EMBER,
                         centre.x,centre.y,centre.z,v.x,v.y,v.z);
             }
         }
@@ -130,23 +119,11 @@ final class HakiHud {
     private static void render(DrawContext d,float dt) {
         var mc=MinecraftClient.getInstance();
         var p=mc.player;
-        if (!shown || !unlocked() || mc.options.hudHidden || p==null || !p.isAlive() || p.isSpectator()) return;
+        if (KnotView.closing(p) || !shown || !unlocked() || mc.options.hudHidden || p==null || !p.isAlive() || p.isSpectator()) return;
         // Round to physical pixels to keep every source texel the same width.
         double gui=mc.getWindow().getScaleFactor();
         float scaleHud=(float)(Math.max(1,Math.round(gui*TARGET_SCALE))/gui);
         var m=d.getMatrices();
-        if (age>=0 && age<DOCK) {
-            float t=age+dt, travel=Ritual.ease((t-DEPART)/(DOCK-DEPART));
-            float scale=(1.4f+1.1f*Ritual.ease(t/8))*(1-0.72f*travel);
-            m.push();
-            m.translate(MathHelper.lerp(travel,d.getScaledWindowWidth()*0.5f,8f+47*scaleHud),
-                    MathHelper.lerp(travel,d.getScaledWindowHeight()*0.52f,8f+13*scaleHud)-18*Math.sin(travel*Math.PI),0);
-            m.multiply(RotationAxis.POSITIVE_Z.rotation((float)(0.25*Math.sin(t*0.31))));
-            m.scale(scale,scale,1);
-            d.drawItem(knot,-8,-8);
-            m.pop();
-            return;
-        }
         m.push();
         m.translate(8,8,0);
         m.scale(scaleHud,scaleHud,1);
