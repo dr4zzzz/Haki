@@ -15,12 +15,32 @@ jobs:
       - run: ./gradlew build --stacktrace
       - name: Start a server with the mod
         run: |
-          mkdir -p run && echo eula=true > run/eula.txt
+          mkdir -p run && echo eula=true > run/eula.txt && echo 'level-type=minecraft\:flat' > run/server.properties
           (for i in $(seq 90); do sleep 2; grep -qs 'Done (' server.log && break; done; echo stop; sleep 20) \
             | timeout 300 ./gradlew runServer --args nogui > server.log 2>&1 || true
           tail -n 40 server.log
           grep -q 'Done (' server.log
           ! grep -E 'Mixin apply .*failed|InvalidInjectionException|Errors in registry|Failed to load registries' server.log
+      - name: Play the punch in a real client
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 > /dev/null
+          mkdir -p demo/saves && cp -r run/world demo/saves/demo
+          printf '%s\n' onboardAccessibility:false tutorialStep:none pauseOnLostFocus:false renderDistance:5 simulationDistance:5 guiScale:2 soundCategory_master:0.0 maxFps:60 enableVsync:false 'graphicsMode:0' narrator:0 > demo/options.txt
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 780 xvfb-run -a -s '-screen 0 1280x720x24' \
+            ./gradlew runDemoClient --args='--quickPlaySingleplayer demo --width 960 --height 540' > client.log 2>&1 || true
+          grep -E 'DEMO|Mixin apply|InvalidInjection|Exception|crash' client.log | head -n 60 || true
+          tail -n 25 client.log
+          ls demo/shots | wc -l
+          grep -q 'DEMO PASSED' client.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo
+          path: |
+            demo/shots
+            demo/crash-reports
+            client.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: Haki-Fabric-1.21.1

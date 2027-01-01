@@ -32,6 +32,9 @@ final class QuarterPopup {
         HudRenderCallback.EVENT.register((d,ticks) -> draw(d,ticks.getTickDelta(false)));
     }
 
+    /** True for the one tick in which the pop-up appears. */
+    static boolean fresh() { return age==1; }
+
     private static void draw(DrawContext d,float delta) {
         var mc=MinecraftClient.getInstance();
         if (age>=GONE || mc.options.hudHidden || mc.player==null) return;

@@ -24,7 +24,7 @@ public final class Coating {
     private static final Map<Integer,Integer> hardenAt=new HashMap<>();
     /** Players who have really earned Advanced Armament. They keep the red lightning. */
     private static final Set<Integer> masters=new HashSet<>();
-    static boolean advanced(Entity e) { return masters.contains(e.getId()); }
+    public static boolean advanced(Entity e) { return masters.contains(e.getId()); }
     /** Put the coating on again from the first frame. */
     static void again(Entity e) { timers.computeIfPresent(e.getId(),(id,age) -> 1); }
     static final Identifier FLECK = Identifier.of("haki", "textures/entity/fleck.png");

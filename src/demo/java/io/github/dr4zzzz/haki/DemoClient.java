@@ -1,0 +1,52 @@
+package io.github.dr4zzzz.haki;
+
+import java.io.File;
+import java.util.Locale;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.Perspective;
+import net.minecraft.client.util.ScreenshotRecorder;
+
+/** Build server only. Saves what the game really draws, frame by frame. */
+public final class DemoClient implements ClientModInitializer {
+    private static int clock, since;
+    private static double last=-1;
+    private static String stage="";
+    private static volatile int pops;
+    static boolean popped() { return pops>1; }
+    private boolean hooked;
+
+    @Override public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            clock++;
+            if (!hooked) { // After every other mod, so the pop-up is in the picture.
+                hooked=true;
+                HudRenderCallback.EVENT.register((d,ticks) -> { d.draw(); frame(mc,ticks.getTickDelta(false)); });
+                net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((h,s,c) -> {});
+            }
+            String now=DemoServer.stage;
+            if (!now.equals(stage)) {
+                stage=now;
+                since=clock;
+                last=-1;
+                mc.options.setPerspective(now.equals("coat") ? Perspective.THIRD_PERSON_FRONT : Perspective.FIRST_PERSON);
+            }
+            if (QuarterPopup.fresh()) pops++;
+            if (stage.equals("end") && clock-since>20) mc.scheduleStop();
+        });
+    }
+
+    private static void frame(MinecraftClient mc,float delta) {
+        if (!stage.equals("coat") && !stage.equals("punch") || mc.world==null) return;
+        double t=clock-since+delta;
+        if (t-last<.45 || t>130) return;
+        last=t;
+        var folder=new File("shots");
+        folder.mkdirs();
+        try (var image=ScreenshotRecorder.takeScreenshot(mc.getFramebuffer())) {
+            image.writeTo(new File(folder,String.format(Locale.ROOT,"%s_%06.2f.png",stage,t)));
+        } catch (java.io.IOException e) { e.printStackTrace(); }
+    }
+}

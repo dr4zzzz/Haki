@@ -24,3 +24,5 @@ gradle-app.setting
 run/
 out/
 .vscode/
+demo/
+!src/demo/

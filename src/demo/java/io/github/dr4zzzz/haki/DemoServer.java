@@ -1,0 +1,97 @@
+package io.github.dr4zzzz.haki;
+
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.item.*;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.Vec3d;
+
+/** Build server only. Sets up a yard, plays the punch for real and checks what the server remembers. */
+public final class DemoServer implements ModInitializer {
+    static volatile String stage="";
+    private int n;
+    private Squire squire;
+    private boolean failed;
+
+    private static void run(MinecraftServer s,String... lines) {
+        for (String line : lines) s.getCommandManager().executeWithPrefix(s.getCommandSource(),line);
+    }
+    private void check(boolean ok,String what) {
+        System.out.println((ok ? "DEMO ok: " : "DEMO FAILED: ")+what);
+        failed|=!ok;
+    }
+
+    @Override public void onInitialize() {
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (!server.isSingleplayer() || server.getPlayerManager().getPlayerList().isEmpty()) return;
+            tick(server,server.getPlayerManager().getPlayerList().get(0));
+        });
+    }
+
+    private void tick(MinecraftServer s,ServerPlayerEntity p) {
+        n++;
+        if (n==40) {
+            run(s,"gamerule doDaylightCycle false","gamerule doWeatherCycle false","gamerule doMobSpawning false","gamerule sendCommandFeedback false",
+                    "time set 4200","weather clear","gamemode survival @a","gamerule doImmediateRespawn true",
+                    "fill -30 -60 -30 30 -50 30 air","fill -30 -61 -30 30 -61 30 grass_block","fill -2 -61 -2 2 -61 3 coarse_dirt","fill -3 -61 -1 3 -61 1 coarse_dirt",
+                    "fill -9 -60 -6 6 -60 -6 spruce_fence","fill -9 -60 -6 -9 -60 8 spruce_fence",
+                    "setblock -5 -60 -5 hay_block","setblock -4 -60 -5 hay_block","setblock -5 -59 -5 hay_block",
+                    "fill -7 -60 2 -7 -60 4 cobblestone","setblock -7 -59 3 cobblestone","setworldspawn 0 -60 6",
+                    "tp @a 0.5 -60 3.4 180 6","kill @e[type=!player]","item replace entity @a weapon.mainhand with iron_sword");
+            squire=new Squire(Squire.TYPE,s.getOverworld());
+            squire.refreshPositionAndAngles(.5,-60,.5,0,0);
+            check(s.getOverworld().spawnEntity(squire),"the Iron Squire stands");
+            check(s.getRecipeManager().get(net.minecraft.util.Identifier.of("haki","iron_squire")).isPresent(),"the recipe loads");
+        }
+        if (n==70) {
+            Trial.hit(p,squire);
+            check(!Trial.busy(p),"a hit without Haki does nothing special");
+            Willpower.awaken(p);
+            check(!Willpower.mastered(p) && Trial.steps(p)==0,"a fresh player has no steps");
+        }
+        if (n==100) { run(s,"tick rate 5"); stage="coat"; Armament.start(p); }
+        if (n==128) {
+            stage="";
+            Willpower.setArm(p,Willpower.CAP/2);
+            Trial.hit(p,squire);
+            check(!Trial.busy(p),"half a meter does nothing special");
+            Willpower.setArm(p,Willpower.CAP);
+        }
+        if (n==134) {
+            stage="punch";
+            Trial.hit(p,squire);
+            check(Trial.busy(p),"full, active Armament starts the punch");
+        }
+        if (n==134+PunchPose.HIT-4) check(Trial.steps(p)==0 && Willpower.arm(p)==Willpower.CAP,"nothing is spent before it lands");
+        if (n==134+20) {
+            float health=p.getHealth();
+            p.damage(p.getDamageSources().generic(),4);
+            check(p.getHealth()==health,"the puncher cannot be hurt");
+        }
+        if (n==134+PunchPose.HIT+4) {
+            check(Trial.steps(p)==Trial.SQUIRE,"the step is saved");
+            check(Willpower.arm(p)==0 && !Armament.active(p),"the meter is empty and Armament is off");
+            check(squire.printed(),"the knuckle print stays");
+        }
+        if (n==134+PunchPose.END+45) {
+            check(!Trial.busy(p),"control is back");
+            stage="again";
+            Willpower.setArm(p,Willpower.CAP);
+            Armament.start(p);
+        }
+        if (n==134+PunchPose.END+50) { run(s,"tick rate 20"); Trial.hit(p,squire); check(Trial.busy(p),"it can be replayed"); }
+        if (n==134+2*PunchPose.END+60) {
+            check(Trial.steps(p)==Trial.SQUIRE && !DemoClient.popped(),"a replay gives no second step and no pop-up");
+            stage="dead";
+            run(s,"kill @a");
+        }
+        if (n==134+2*PunchPose.END+120) {
+            check(p.isAlive() && Trial.steps(p)==Trial.SQUIRE,"the step survives death");
+            p.getInventory().insertStack(new ItemStack(Squire.Place.ITEM));
+            System.out.println(failed ? "DEMO ENDED WITH FAILURES" : "DEMO PASSED");
+            stage="end";
+        }
+    }
+}

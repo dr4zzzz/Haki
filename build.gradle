@@ -12,6 +12,28 @@ dependencies {
     modImplementation 'net.fabricmc.fabric-api:fabric-api:0.116.1+1.21.1'
 }
 
+// Plays the punch in a real client on the build server. None of this goes into the JAR.
+sourceSets {
+    demo {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+loom {
+    mods {
+        'haki' { sourceSet sourceSets.main }
+        'hakidemo' { sourceSet sourceSets.demo }
+    }
+    runs {
+        demoClient {
+            client()
+            source sourceSets.demo
+            runDir 'demo'
+            ideConfigGenerated false
+        }
+    }
+}
+
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)
 }

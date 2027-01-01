@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "hakidemo",
+  "name": "Haki demo (build server only, never shipped)",
+  "version": "1",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["io.github.dr4zzzz.haki.DemoServer"],
+    "client": ["io.github.dr4zzzz.haki.DemoClient"]
+  },
+  "depends": { "haki": "*" }
+}
