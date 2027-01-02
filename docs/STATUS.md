@@ -149,7 +149,7 @@ No visual change.
 Unlock pop-up at the bottom middle of the screen (alpha.80), still being designed with the user:
 - Sound decided: "Treasure chest" (chains, deep iron bells, gong, heavy boom, coins).
 - Direction decided: **treasure chest**, Minecraft style and One Piece flavour, not a slot machine. Send a new preview and wait for a yes before building it.
-- The sword in the HUD is to be replaced by a **black fist**. Ten designs are out for review (off / on / Advanced states); wait for the user's pick.
+- The sword in the HUD is to be replaced by a **black fist**. The user picked **Gold rings** (a fist with two gold rings, one with a ruby, and a gold cuff; bare skin when off, black and purple when on, red edges with Advanced). Three Advanced motions are out for review, each a 42 tick loop in step with the rope: heartbeat, crackle, embers. Wait for the pick.
 - Steps 2 to 4: asked again, no answer yet.
 
 Then: redo the normal hit effects without lightning, and agree steps 2 to 4.
