@@ -91,12 +91,29 @@ final class Willpower {
                             p.sendMessage(Text.translatable(on ? "haki.advanced_on" : "haki.advanced_off"),false);
                             return 1;
                         }))
-                        // Operators only: forget the steps, so the Iron Squire counts again.
+                        // Operators only: forget the steps and Advanced Armament, so everything can be earned again.
                         .then(net.minecraft.server.command.CommandManager.literal("reset").executes(c -> {
                             var p=c.getSource().getPlayerOrThrow();
                             Trial.reset(p);
                             p.sendMessage(Text.translatable("haki.reset"),false);
                             return 1;
+                        }))
+                        // Operators only: a full Armament meter at once. Awakens Haki first if need be.
+                        .then(net.minecraft.server.command.CommandManager.literal("full").executes(c -> {
+                            var p=c.getSource().getPlayerOrThrow();
+                            if (!unlocked(p)) awaken(p);
+                            setArm(p,CAP);
+                            sync(p,false);
+                            p.sendMessage(Text.translatable("haki.filled"),false);
+                            return 1;
+                        }))
+                        // Operators only: really completes the next of the four steps. The fourth unlocks Advanced Armament.
+                        .then(net.minecraft.server.command.CommandManager.literal("step").executes(c -> {
+                            var p=c.getSource().getPlayerOrThrow();
+                            if (!unlocked(p)) awaken(p);
+                            boolean done=Trial.advance(p);
+                            p.sendMessage(done ? Text.translatable("haki.step",Integer.bitCount(Trial.steps(p))) : Text.translatable("haki.steps_done"),false);
+                            return done ? 1 : 0;
                         }))
                         // Operators only: see the hand after any of the four steps. Nothing is earned.
                         .then(net.minecraft.server.command.CommandManager.literal("look").then(net.minecraft.server.command.CommandManager

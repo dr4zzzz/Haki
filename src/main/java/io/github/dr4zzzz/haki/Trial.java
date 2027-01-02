@@ -76,7 +76,7 @@ final class Trial {
                 !(victim instanceof ServerPlayerEntity p) || !sessions.containsKey(p)
                         || source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY));
         ServerPlayConnectionEvents.DISCONNECT.register((handler,server) -> sessions.remove(handler.player));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> sessions.clear());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> { sessions.clear(); turns.clear(); });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             int now=server.getTicks();
             sessions.entrySet().removeIf(e -> step(e.getKey(),e.getValue(),now-e.getValue().start));
@@ -85,7 +85,21 @@ final class Trial {
 
     static boolean busy(ServerPlayerEntity p) { return sessions.containsKey(p); }
     static int steps(ServerPlayerEntity p) { return p.getAttachedOrElse(STEPS,0) & ALL; }
-    static void reset(ServerPlayerEntity p) { p.removeAttached(STEPS); }
+    /** Back to no steps, and Advanced Armament with them. */
+    static void reset(ServerPlayerEntity p) {
+        p.removeAttached(STEPS);
+        turns.remove(p.getUuid());
+        if (Willpower.mastered(p)) Willpower.setAdvanced(p,false);
+    }
+    /** With the Training Knot each punch shows the look after the last one: 1, 2, 3, 4 and round again. Never saved. */
+    private static final Map<UUID,Integer> turns=new HashMap<>();
+    private static int rehearse(ServerPlayerEntity p) { return turns.merge(p.getUuid(),1,(last,one) -> last%4+1); }
+    /** Completes the next missing step for real, as if it had just been done. False if none is left. */
+    static boolean advance(ServerPlayerEntity p) {
+        int done=earn(p,Integer.lowestOneBit(~steps(p)) & ALL);
+        if (done>0) preview(p,done);
+        return done>0;
+    }
     /** Plays a look at the hand without earning anything. */
     static void preview(ServerPlayerEntity p,int done) {
         if (!busy(p) && ServerPlayNetworking.canSend(p,Quarter.ID)) ServerPlayNetworking.send(p,new Quarter(done));
@@ -140,7 +154,7 @@ final class Trial {
         if (p.squaredDistanceTo(s.at)>.01) p.requestTeleport(s.at.x,s.at.y,s.at.z);
         if (age==PunchPose.HIT) {
             s.squire.strike();
-            if (s.practice) s.show=1; // The Training Knot previews the look and saves nothing.
+            if (s.practice) s.show=rehearse(p);
             else {
                 s.show=earn(p,SQUIRE);
                 Willpower.setArm(p,0); // Everything goes into the Squire. Armament then switches off by itself.

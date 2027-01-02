@@ -44,7 +44,10 @@
   "entity.haki.iron_squire": "Iron Squire",
   "haki.squire.use": "Fill Armament to 100%%, turn it on and hit the Squire",
   "haki.squire.take": "Sneak + hit to pick it up",
-  "haki.reset": "Advanced Armament steps reset",
+  "haki.reset": "Advanced Armament and its steps reset",
+  "haki.filled": "Armament filled to 100%%",
+  "haki.step": "Step %s of 4 done",
+  "haki.steps_done": "All 4 steps are already done. /haki reset starts over.",
   "subtitles.haki.squire": "Iron Squire takes a punch",
   "subtitles.haki.hand": "Red lightning crackles"
 }

@@ -6,7 +6,7 @@
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
-- Version `0.1.0-alpha.78-overhand`: see the newest run for branch `alpha-76-iron-squire`.
+- Version `0.1.0-alpha.79-all-four-looks`: see the newest run for branch `alpha-76-iron-squire`.
 - Every run now also **plays the game**: `src/demo` starts a real client, crafts, places and left-clicks the Iron Squire, checks what the server saved and photographs the coating, the whole punch with both impact drawings, and all four looks at the hand. If that test fails, its pictures go to a branch called `test-failure` and the last good JAR stays put. None of it goes into the JAR. The pictures are in `test-shots` on the `builds` branch, next to the JAR. Use them to see a visual change before the user does.
 - https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-76-iron-squire
 
@@ -122,6 +122,12 @@ Every part was previewed in chat and approved by the user before it was built.
 - **Commands** (operators): `/haki look 1` to `/haki look 4` plays any of the four looks and earns nothing.
 - **Sounds**: generated tones sounded like a cartoon to the user, so everything is now layered from CC0 recordings by `tools/sfx/punch.py`; sources in `tools/sfx/SOURCES.md`. The user picked each one: "Movie haymaker" and "Cannon" combined for the punch, "Heavy current" for the red, "Something waking up" for the unlock, "Pressure" for the wind-up. **Do not go back to generated sounds, and let the user hear options before building new ones.** One file holds a whole scene, so its parts cannot drift apart. They are never repitched.
 
+## alpha.79 (same branch): testing all four looks
+No visual change.
+- User report: every punch showed look 1 and filled the first quarter only. Cause: the Training Knot always previewed look 1. Now each punch with the knot shows the next look (1, 2, 3, 4, round again). It still saves nothing.
+- Without the knot the Iron Squire is worth one step, once. **Steps 2 to 4 still do not exist**, so real play stops at 1/4 until the user decides what they are.
+- New commands (operators): `/haki full` fills Armament to 100% (and awakens Haki if needed). `/haki step` really completes the next step, saves it and plays its look; the fourth unlocks Advanced Armament. `/haki reset` now takes Advanced Armament back as well.
+
 ## Still to check in game
 - alpha.78: loudness of the punch and the hand against other game sounds, left-handed players, slim skins with sleeves, a second player watching, the impact frame on slower graphics cards, and tight spaces.
 - alpha.76: how the punch feels at full speed, its loudness, left-handed players, a second player watching, and the scene in tight spaces.
@@ -140,4 +146,4 @@ Every part was previewed in chat and approved by the user before it was built.
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User plays the alpha.78 JAR, above all for loudness and feel. Then: redo the normal hit effects without lightning, and agree steps 2 to 4.
+User asked for a jackpot-style unlock pop-up at the bottom middle of the screen (alpha.80): send a preview with sound and wait for a yes before building it. Then: redo the normal hit effects without lightning, and agree steps 2 to 4.
