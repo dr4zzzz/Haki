@@ -63,11 +63,13 @@ final class ChestView {
             picture.upload();
             drawn=t;
         }
+        RenderSystem.disableDepthTest(); // Otherwise the crosshair and the hotbar, drawn nearer, cut holes into it.
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         d.drawTexture(SCREEN,(d.getScaledWindowWidth()-ChestArt.W)/2,d.getScaledWindowHeight()-ChestArt.H,0f,0f,
                 ChestArt.W,ChestArt.H,ChestArt.W,ChestArt.H);
         RenderSystem.disableBlend();
+        RenderSystem.enableDepthTest();
     }
     private static int[] read(MinecraftClient mc,Identifier id) {
         try (var in=mc.getResourceManager().getResourceOrThrow(id).getInputStream(); var image=NativeImage.read(in)) {
