@@ -95,7 +95,7 @@ public final class DemoServer implements ModInitializer {
         if (t==PunchPose.HIT-1) run(s,"tick rate 1");
         if (t==PunchPose.HIT+2) run(s,"tick rate 5");
         if (t==PunchPose.HIT+5) {
-            check(Trial.steps(p)==Trial.SQUIRE,"the step is saved");
+            check(Trial.steps(p)==1,"the first punch saves step 1");
             check(Willpower.arm(p)==0 && !Armament.active(p),"the meter is empty and Armament is off");
             check(squire.struck(),"the helm stays crooked");
         }
@@ -109,15 +109,15 @@ public final class DemoServer implements ModInitializer {
         if (t==PunchPose.END+90) { Trial.preview(p,3); stage="look3"; }
         if (t==PunchPose.END+150) { Trial.preview(p,4); stage="look4"; }
         if (t==PunchPose.END+LOOKS) {
-            check(DemoClient.step()==0 && Trial.steps(p)==Trial.SQUIRE,"previews earn nothing");
+            check(DemoClient.step()==0 && Trial.steps(p)==1,"previews earn nothing");
             stage="again";
             run(s,"tick rate 20");
             Willpower.setArm(p,Willpower.CAP);
             Armament.start(p);
         }
-        if (t==PunchPose.END+LOOKS+10) { Trial.hit(p,squire); check(Trial.busy(p),"it can be replayed"); }
+        if (t==PunchPose.END+LOOKS+10) { Trial.hit(p,squire); check(Trial.busy(p),"it can be punched again"); }
+        if (t==2*PunchPose.END+LOOKS+20) check(Trial.steps(p)==3 && DemoClient.step()==2,"the second punch saves step 2 and shows look 2");
         if (t==2*PunchPose.END+LOOKS+30) {
-            check(Trial.steps(p)==Trial.SQUIRE && !DemoClient.popped(),"a replay gives no second step and no second look");
             var saved=new net.minecraft.nbt.NbtCompound();
             p.writeNbt(saved);
             check(saved.toString().contains("haki:advanced_steps"),"the step is in the player's save file");
@@ -125,36 +125,43 @@ public final class DemoServer implements ModInitializer {
             run(s,"kill @a");
         }
         if (t==2*PunchPose.END+LOOKS+100) {
-            check(p.isAlive() && Trial.steps(p)==Trial.SQUIRE,"the step survives death");
+            check(p.isAlive() && Trial.steps(p)==3,"both steps survive death");
             began=-2;
             second=n;
         }
         if (second>=0) commands(s,p,n-second);
     }
 
-    /** The operator commands, then the Training Knot: five punches in a row show looks 1, 2, 3, 4 and 1 again. */
+    /** Four real punches unlock Advanced Armament. Then the commands, and five punches with the Training Knot. */
     private void commands(MinecraftServer s,ServerPlayerEntity p,int t) {
         if (t==1) {
-            run(s,"tp @a 0.5 -60 3.4 180 12","execute as @a run haki full");
-            check(Willpower.arm(p)==Willpower.CAP,"/haki full fills Armament");
+            run(s,"tp @a 0.5 -60 3.4 180 12","execute as @a run haki reset");
+            check(Trial.steps(p)==0,"/haki reset takes back the steps");
         }
-        int[] at={5,55,115};
-        for (int i=0;i<3;i++) {
-            if (t==at[i]) {
-                run(s,"execute as @a run haki step");
-                check(Integer.bitCount(Trial.steps(p))==i+2 && Willpower.mastered(p)==(i==2),"/haki step saves step "+(i+2)+(i==2 ? " and unlocks Advanced Armament" : ""));
+        int from=10;
+        for (int i=1;i<=5;i++) { // The fifth earns nothing.
+            int done=Math.min(i,4), look=i<5 ? i : 0;
+            if (t==from) {
+                run(s,"execute as @a run haki full");
+                check(Willpower.arm(p)==Willpower.CAP,"/haki full fills Armament");
+                Armament.start(p);
+                Trial.hit(p,squire);
+                check(Trial.busy(p),"punch "+i+" of 4 starts");
             }
-            if (t==at[i]+12) check(DemoClient.step()==i+2,"and shows look "+(i+2));
+            if (t==from+PunchPose.END+10) check(Integer.bitCount(Trial.steps(p))==done && DemoClient.step()==look
+                    && Willpower.mastered(p)==(i>=4),"punch "+i+": "+done+" of 4 saved, look "+look+(i==4 ? ", Advanced Armament unlocked" : ""));
+            from+=PunchPose.END+HandPose.length(Math.max(1,look))+20;
         }
-        if (t==230) {
-            run(s,"execute as @a run haki step");
-            check(Trial.steps(p)==Trial.ALL,"there is no fifth step");
+        if (t==from) {
             run(s,"execute as @a run haki reset");
-            check(Trial.steps(p)==0 && !Willpower.mastered(p),"/haki reset takes back the steps and Advanced Armament");
+            check(Trial.steps(p)==0 && !Willpower.mastered(p),"/haki reset takes back Advanced Armament too");
+            run(s,"execute as @a run haki step");
+            check(Trial.steps(p)==1,"/haki step saves a step");
+            run(s,"execute as @a run haki reset");
             p.giveItemStack(new ItemStack(Haki.TEST_KNOT));
         }
-        if (t==234) Armament.start(p);
-        int from=240;
+        if (t==from+45) Armament.start(p);
+        from+=50;
         for (int i=0;i<5;i++) {
             int look=i%4+1;
             if (t==from) { Trial.hit(p,squire); check(Trial.busy(p),"Training Knot: punch "+(i+1)); }

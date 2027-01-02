@@ -19,11 +19,11 @@ import net.minecraft.sound.*;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.*;
 
-/** The four steps to Advanced Armament. So far only the first exists: the punch on the Iron Squire. */
+/** The four steps to Advanced Armament. For now each one is the same: a punch on the Iron Squire with full Armament. */
 final class Trial {
     private Trial() {}
-    /** One bit per step, so a step can only ever count once. Saved with the player, kept after death. */
-    static final int SQUIRE=1, ALL=15;
+    /** One bit per step. Saved with the player, kept after death. */
+    static final int ALL=15;
     private static final AttachmentType<Integer> STEPS=AttachmentRegistry.create(
             Identifier.of("haki","advanced_steps"),b -> b.persistent(Codec.INT).copyOnDeath());
     static final SoundEvent WIND=sound("punch_wind"), PUNCH=sound("punch");
@@ -96,7 +96,7 @@ final class Trial {
     private static int rehearse(ServerPlayerEntity p) { return turns.merge(p.getUuid(),1,(last,one) -> last%4+1); }
     /** Completes the next missing step for real, as if it had just been done. False if none is left. */
     static boolean advance(ServerPlayerEntity p) {
-        int done=earn(p,Integer.lowestOneBit(~steps(p)) & ALL);
+        int done=next(p);
         if (done>0) preview(p,done);
         return done>0;
     }
@@ -113,6 +113,9 @@ final class Trial {
         if (after==ALL) Willpower.setAdvanced(p,true);
         return Integer.bitCount(after);
     }
+
+    /** The first step still missing. */
+    private static int next(ServerPlayerEntity p) { return earn(p,Integer.lowestOneBit(~steps(p)) & ALL); }
 
     static void hit(ServerPlayerEntity p,Squire squire) {
         if (busy(p) || p.isSpectator() || sessions.values().stream().anyMatch(s -> s.squire==squire)) return;
@@ -156,7 +159,7 @@ final class Trial {
             s.squire.strike();
             if (s.practice) s.show=rehearse(p);
             else {
-                s.show=earn(p,SQUIRE);
+                s.show=next(p);
                 Willpower.setArm(p,0); // Everything goes into the Squire. Armament then switches off by itself.
                 Willpower.sync(p,false);
             }

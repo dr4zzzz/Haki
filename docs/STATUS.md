@@ -6,7 +6,7 @@
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
-- Version `0.1.0-alpha.79-all-four-looks`: see the newest run for branch `alpha-76-iron-squire`.
+- Version `0.1.0-alpha.80-four-punches`: see the newest run for branch `alpha-76-iron-squire`.
 - Every run now also **plays the game**: `src/demo` starts a real client, crafts, places and left-clicks the Iron Squire, checks what the server saved and photographs the coating, the whole punch with both impact drawings, and all four looks at the hand. If that test fails, its pictures go to a branch called `test-failure` and the last good JAR stays put. None of it goes into the JAR. The pictures are in `test-shots` on the `builds` branch, next to the JAR. Use them to see a visual change before the user does.
 - https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-76-iron-squire
 
@@ -128,6 +128,9 @@ No visual change.
 - Without the knot the Iron Squire is worth one step, once. **Steps 2 to 4 still do not exist**, so real play stops at 1/4 until the user decides what they are.
 - New commands (operators): `/haki full` fills Armament to 100% (and awakens Haki if needed). `/haki step` really completes the next step, saves it and plays its look; the fourth unlocks Advanced Armament. `/haki reset` now takes Advanced Armament back as well.
 
+## alpha.80 (same branch): four punches
+- User decision, for now: **punching the Iron Squire four times with full Armament unlocks Advanced**. Each punch is the next step and shows the next look at the hand. The fifth and later ones play the scene and earn nothing. The older ideas for steps 2 to 4 are dropped until the user brings them up.
+
 ## Still to check in game
 - alpha.78: loudness of the punch and the hand against other game sounds, left-handed players, slim skins with sleeves, a second player watching, the impact frame on slower graphics cards, and tight spaces.
 - alpha.76: how the punch feels at full speed, its loudness, left-handed players, a second player watching, and the scene in tight spaces.
@@ -146,10 +149,10 @@ No visual change.
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-Unlock pop-up at the bottom middle of the screen (alpha.80), still being designed with the user:
+Unlock pop-up at the bottom middle of the screen (alpha.81), still being designed with the user:
 - Sound decided: "Treasure chest" (chains, deep iron bells, gong, heavy boom, coins).
 - Direction decided: **treasure chest**, Minecraft style and One Piece flavour, not a slot machine. Preview sent, waiting for a yes: a wooden chest with gold trim and a skull clasp rises above the hotbar; the four quarters of the bar turn into four padlocks on a chain; they give way one by one at ticks 21, 32, 43 and 61 after it starts, the last after the lid strains six times; five ticks of silence; the lid flies open at 66 with treasure, light and the rope's burst; the front reads ADVANCED ARMAMENT between two Gold rings fists. It starts on tick 60 of the fourth look at the hand. No cubes: the chain snaps into two whole halves.
 - The sword in the HUD is to be replaced by a **black fist**. The user picked **Gold rings** (a fist with two gold rings, one with a ruby, and a gold cuff; bare skin when off, black and purple when on, red edges with Advanced). Advanced motion picked: **Heartbeat**, a 42 tick loop that crosses the knuckles and runs on into the rope's wave. Normal Armament stays still.
-- Steps 2 to 4: asked again, no answer yet.
+- The first chest preview was rejected: right idea, wrong chest. The user wants a **classic treasure chest, rounder, more curves, still stepped pixels**, and three designs to choose from.
 
 Then: redo the normal hit effects without lightning, and agree steps 2 to 4.
