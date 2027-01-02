@@ -148,8 +148,8 @@ No visual change.
 ## Next action
 Unlock pop-up at the bottom middle of the screen (alpha.80), still being designed with the user:
 - Sound decided: "Treasure chest" (chains, deep iron bells, gong, heavy boom, coins).
-- Direction decided: **treasure chest**, Minecraft style and One Piece flavour, not a slot machine. Send a new preview and wait for a yes before building it.
-- The sword in the HUD is to be replaced by a **black fist**. The user picked **Gold rings** (a fist with two gold rings, one with a ruby, and a gold cuff; bare skin when off, black and purple when on, red edges with Advanced). Three Advanced motions are out for review, each a 42 tick loop in step with the rope: heartbeat, crackle, embers. Wait for the pick.
+- Direction decided: **treasure chest**, Minecraft style and One Piece flavour, not a slot machine. Preview sent, waiting for a yes: a wooden chest with gold trim and a skull clasp rises above the hotbar; the four quarters of the bar turn into four padlocks on a chain; they give way one by one at ticks 21, 32, 43 and 61 after it starts, the last after the lid strains six times; five ticks of silence; the lid flies open at 66 with treasure, light and the rope's burst; the front reads ADVANCED ARMAMENT between two Gold rings fists. It starts on tick 60 of the fourth look at the hand. No cubes: the chain snaps into two whole halves.
+- The sword in the HUD is to be replaced by a **black fist**. The user picked **Gold rings** (a fist with two gold rings, one with a ruby, and a gold cuff; bare skin when off, black and purple when on, red edges with Advanced). Advanced motion picked: **Heartbeat**, a 42 tick loop that crosses the knuckles and runs on into the rope's wave. Normal Armament stays still.
 - Steps 2 to 4: asked again, no answer yet.
 
 Then: redo the normal hit effects without lightning, and agree steps 2 to 4.
