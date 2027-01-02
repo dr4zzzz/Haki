@@ -49,5 +49,6 @@
   "haki.step": "Step %s of 4 done",
   "haki.steps_done": "All 4 steps are already done. /haki reset starts over.",
   "subtitles.haki.squire": "Iron Squire takes a punch",
-  "subtitles.haki.hand": "Red lightning crackles"
+  "subtitles.haki.hand": "Red lightning crackles",
+  "subtitles.haki.chest": "A treasure chest opens"
 }

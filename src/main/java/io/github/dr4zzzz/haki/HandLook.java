@@ -24,6 +24,8 @@ public final class HandLook {
     private HandLook() {}
     private static int waiting, step, age=-1;
     private static boolean released;
+    /** The red has taken the whole arm: the bar hands over to the treasure chest. */
+    private static final int CHEST=60;
     private static SoundInstance sound;
 
     static void init() {
@@ -32,10 +34,12 @@ public final class HandLook {
         ClientPlayConnectionEvents.DISCONNECT.register((handler,mc) -> { waiting=0; age=-1; sound=null; });
         ClientTickEvents.END_CLIENT_TICK.register(HandLook::tick);
         HudRenderCallback.EVENT.register((d,ticks) -> bar(d,ticks.getTickDelta(false)));
+        ChestView.init();
     }
 
     private static void tick(MinecraftClient mc) {
         if (mc.player==null || mc.isPaused()) return;
+        ChestView.tick(mc);
         if (age>=0 && !mc.player.isAlive()) end(mc);
         if (waiting>0 && !PunchScene.playing(mc.player)) { // The first frame back in the player's own eyes.
             if (age>=0) end(mc);
@@ -50,7 +54,8 @@ public final class HandLook {
         if (!press) released=true;
         // Fighting comes first. The unlock itself is only cut short once the red has taken the arm.
         else if (released && age>(step<4 ? 4 : HandPose.T0+HandPose.SURGE+25)) { end(mc); return; }
-        if (++age>=HandPose.length(step)) { sound=null; end(mc); }
+        if (++age==CHEST && step==4) ChestView.start();
+        if (age>=HandPose.length(step)) { sound=null; end(mc); }
     }
     private static void end(MinecraftClient mc) {
         age=-1;
@@ -64,6 +69,8 @@ public final class HandLook {
     /** True for the one tick in which a look begins. */
     static boolean fresh() { return age==0; }
     static int step() { return age<0 ? 0 : step; }
+    /** The fourth look is on or about to start, so the HUD keeps the secret. */
+    static boolean unlocking() { return waiting==4 || age>=0 && step==4; }
     /** Degrees the surge kicks the view. */
     public static float kick(float delta) {
         return age<0 || MinecraftClient.getInstance().options.getPerspective()!=Perspective.FIRST_PERSON ? 0
@@ -115,7 +122,7 @@ public final class HandLook {
     /** Four quarters above the hotbar, nothing else. The newest one fills while the red peaks. */
     private static void bar(DrawContext d,float delta) {
         var mc=MinecraftClient.getInstance();
-        if (age<0 || mc.options.hudHidden || mc.player==null) return;
+        if (age<0 || step==4 && age>=CHEST || mc.options.hudHidden || mc.player==null) return;
         double t=age+delta;
         int alpha=(int)(255*HandPose.shown(step,t));
         if (alpha<8) return;

@@ -21,6 +21,8 @@ final class HakiHud {
     private static final Identifier FLOW = Identifier.of("haki","textures/gui/knot_flow.png");
     // The user's own icons, side by side: gold, then the less saturated copy.
     private static final Identifier CROWN = Identifier.of("haki","textures/gui/crown.png");
+    /** The sword's frame with the Gold rings fist, one under the other: off, on, then the 42 ticks of the Advanced heartbeat. */
+    private static final Identifier FIST = Identifier.of("haki","textures/gui/fist.png");
     private static final float TARGET_SCALE=1.2f;
     private static int flowTick=-1;
     private static float fill, armFill;
@@ -32,6 +34,8 @@ final class HakiHud {
     static boolean affordsThrow() { return practice || armTicks>=Balance.MACE_MIN; }
     static boolean advanced() { return advanced || practice; }
     static boolean unlocked() { return charge>=0 || practice; }
+    /** What the HUD shows. It waits for the chest to open before it gives Advanced away. */
+    private static boolean revealed() { return ChestView.running() ? ChestView.opened() : advanced() && !HandLook.unlocking(); }
 
     static void init() {
         KnotView.init();
@@ -62,7 +66,7 @@ final class HakiHud {
                 else shown=!shown;
             }
             if (recovery>0) recovery--;
-            flowTick=advanced() ? (flowTick+1)%42 : -1;
+            flowTick=revealed() ? (flowTick+1)%42 : -1;
             if (!KnotView.closing(p)) {
                 fill=advance(fill,practice ? Haki.MAX : Math.max(0,charge));
                 armFill=advance(armFill,practice ? Willpower.CAP : armTicks);
@@ -105,7 +109,7 @@ final class HakiHud {
         crown(d,MathHelper.clamp(gold,0,1));
         meter(d,28,practice || armTicks>=Willpower.CAP ? Willpower.CAP : armFill,Willpower.CAP);
         meter(d,62,practice || charge>=Haki.MAX ? Haki.MAX : fill,Haki.MAX);
-        if (advanced()) { // The wave running through the rope marks Advanced Armament.
+        if (revealed()) { // The wave running through the rope marks Advanced Armament.
             int frame=Math.max(0,flowTick);
             d.drawTexture(FLOW,39,4,0f,16f*frame,16,16,16,672);
             // The HUD rope extends two pixels beyond each end of the item sprite.
@@ -116,18 +120,10 @@ final class HakiHud {
         }
         RenderSystem.disableBlend();
 
-        // The supplied icon already shows the coated edge. Restore only
-        // the coated pixels when inactive, sampling its teal palette.
-        if (!Coating.active(p)) {
-            // Teal outline, bevel and edge sampled directly from the PNG.
-            for (int i=0;i<8;i++) {
-                int x=11+i,y=13-i;
-                d.fill(x,y,x+1,y+1,0xff156355);
-                d.fill(x+1,y,x+2,y+1,0xff1e8a77);
-                if (i>0) d.fill(x-1,y,x,y+1,0xff082520);
-            }
-            d.fill(18,5,21,6,0xff082520);
-        }
+        // Bare when Armament is off, black when it is on. With Advanced it beats in step with the rope.
+        boolean on=Coating.active(p);
+        int cell=revealed() && (on || ChestView.running()) ? 2+Math.max(0,flowTick) : on ? 1 : 0;
+        d.drawTexture(FIST,0,0,0f,26f*cell,26,26,26,26*44);
         double power=SkyView.charging(); // Training shows the cost without paying it.
         int cost=power<0 ? 0 : practice ? Balance.maceCost(power) : Math.min(armTicks,Balance.maceCost(power));
         float beat=(float)(0.5-0.5*Math.cos(((p.age%20)+dt)*Math.PI/10));

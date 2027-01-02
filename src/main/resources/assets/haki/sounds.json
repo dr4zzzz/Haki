@@ -191,5 +191,14 @@
         "preload": true
       }
     ]
+  },
+  "chest": {
+    "subtitle": "subtitles.haki.chest",
+    "sounds": [
+      {
+        "name": "haki:chest",
+        "preload": true
+      }
+    ]
   }
 }

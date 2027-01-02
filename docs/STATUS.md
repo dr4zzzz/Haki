@@ -6,7 +6,7 @@
 - Platform: **Fabric** 1.21.1 (loader 0.16.14+, Fabric API 0.116.1), Yarn mappings, Java 21. The older handover mentions Forge/NeoForge; that is not what the code uses.
 
 ## Last verified build
-- Version `0.1.0-alpha.80-four-punches`: see the newest run for branch `alpha-76-iron-squire`.
+- Version `0.1.0-alpha.81-treasure`: see the newest run for branch `alpha-76-iron-squire`.
 - Every run now also **plays the game**: `src/demo` starts a real client, crafts, places and left-clicks the Iron Squire, checks what the server saved and photographs the coating, the whole punch with both impact drawings, and all four looks at the hand. If that test fails, its pictures go to a branch called `test-failure` and the last good JAR stays put. None of it goes into the JAR. The pictures are in `test-shots` on the `builds` branch, next to the JAR. Use them to see a visual change before the user does.
 - https://github.com/dr4zzzz/Haki/actions?query=branch%3Aalpha-76-iron-squire
 
@@ -131,7 +131,17 @@ No visual change.
 ## alpha.80 (same branch): four punches
 - User decision, for now: **punching the Iron Squire four times with full Armament unlocks Advanced**. Each punch is the next step and shows the next look at the hand. The fifth and later ones play the scene and earn nothing. The older ideas for steps 2 to 4 are dropped until the user brings them up.
 
+## alpha.81 (same branch): the treasure chest and the Gold rings fist
+Approved by the user from previews in chat.
+- **Treasure chest** (`ChestArt` draws it, `ChestView` shows it and plays `chest.ogg`): comes up above the hotbar on tick 60 of the fourth look, when the red has taken the whole arm. The bar's four quarters become four brass padlocks. They give way at ticks 21, 32, 43 and 61 after it appears; the lid strains six times against the last one with gold light in the crack; five ticks of quiet; at 66 the lid flies open with coins, gems, light, the burst from the rope animation and ADVANCED ARMAMENT on the red plate. Gone at 161. Another punch or death ends it early.
+- `ChestArt` has no Minecraft types and draws into a plain 480x270 picture. It was compared with the approved preview: 405 frames, no pixel different. Parts in `gui/chest.png`.
+- **Look, from the user's own reference**: front-on, dark iron frame, warm planks, thick outline, heap of coins. It must stay **chunky**: everything but the lettering sits on a 240x135 grid and is doubled, three tones per material. Rejected on the way: a slot machine, wood grain and rivets, 3D-style chests, anything finely detailed.
+- **Sound**: "Treasure chest", picked by the user out of three; recipe in `tools/sfx/chest.py`.
+- **HUD**: the sword is replaced by the **Gold rings fist** (`gui/fist.png`): bare when Armament is off, black and purple when on, and with Advanced the red **Heartbeat**, a 42 tick loop in step with the rope. Normal Armament stays still. The HUD keeps Advanced secret until the lid opens (`HakiHud.revealed`); while the chest is open the fist beats even though Armament has just run out.
+- `/haki look 4` and the Training Knot show the chest too, without earning anything.
+
 ## Still to check in game
+- alpha.81: loudness of the chest against the hand before it, the chest at GUI scales other than Auto, and small windows.
 - alpha.78: loudness of the punch and the hand against other game sounds, left-handed players, slim skins with sleeves, a second player watching, the impact frame on slower graphics cards, and tight spaces.
 - alpha.76: how the punch feels at full speed, its loudness, left-handed players, a second player watching, and the scene in tight spaces.
 - alpha.74: meter dropping once per hit, and a throw surviving hits while charging.
@@ -149,10 +159,4 @@ No visual change.
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-Unlock pop-up at the bottom middle of the screen (alpha.81), still being designed with the user:
-- Sound decided: "Treasure chest" (chains, deep iron bells, gong, heavy boom, coins).
-- Direction decided: **treasure chest**, Minecraft style and One Piece flavour, not a slot machine. Preview sent, waiting for a yes: a wooden chest with gold trim and a skull clasp rises above the hotbar; the four quarters of the bar turn into four padlocks on a chain; they give way one by one at ticks 21, 32, 43 and 61 after it starts, the last after the lid strains six times; five ticks of silence; the lid flies open at 66 with treasure, light and the rope's burst; the front reads ADVANCED ARMAMENT between two Gold rings fists. It starts on tick 60 of the fourth look at the hand. No cubes: the chain snaps into two whole halves.
-- The sword in the HUD is to be replaced by a **black fist**. The user picked **Gold rings** (a fist with two gold rings, one with a ruby, and a gold cuff; bare skin when off, black and purple when on, red edges with Advanced). Advanced motion picked: **Heartbeat**, a 42 tick loop that crosses the knuckles and runs on into the rope's wave. Normal Armament stays still.
-- **Chest look, from the user's reference** (one front-on pixel chest: dark iron frame, warm planks, heap of coins, thick outline). Rejected on the way: wood grain and rivets, curved 3D-style chests, anything finely detailed. The user wants it chunky: the whole pop-up is drawn on a 240x135 grid and doubled, three tones per material. Kept at the user's request: the dark red plate with the gold ADVANCED ARMAMENT lettering at its original size, and four padlocks (brass). Preview of this version sent; wait for a yes.
-
-Then: redo the normal hit effects without lightning, and agree steps 2 to 4.
+User plays the alpha.81 JAR, above all the fourth look at the hand with the chest, and its loudness. Then: redo the normal hit effects without lightning.

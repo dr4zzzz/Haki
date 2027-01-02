@@ -83,3 +83,7 @@ node tools/vfx/check-armament.cjs build/vfx-preview
 [Pixel helpers](../tools/vfx/pixels.cjs) hold the palette and drawing tools. [Knot](../tools/vfx/knot.cjs) contains the reference paths. [Combat](../tools/vfx/combat.cjs) contains the seven combat sheets. [Armament](../tools/vfx/armament.cjs) draws the five arm and sword sheets. Its checker tests both arm layouts, full coverage, disjoint masks and contact timing. The checker verifies dimensions, palette, hard alpha, nonempty frames and the size of the last fragments. Inspect the staged images before copying changed sheets to `src/main/resources/assets/haki/textures/room/`. The braid `cord.png` lives in `textures/entity/`.
 
 In Minecraft, check both main hands, both slash axes, a punch on a small mob and an iron golem, a shield block, activation, release and a ground proc on stairs. Turn away during a hit, observe from a second client and check fast consecutive hits. The effect should stay where it started, the ground mark should stay on the floor, and the player should be able to read the next target.
+
+## The treasure chest and the fist (user decision, 2 January 2027)
+Large pop-ups follow the user's reference: front-on, one thick dark outline, three flat tones per material, big pixels (drawn at half size, then doubled). No grain, no rivets, no curved 3D shading. The lettering is the exception: 8x10 glyphs at full size, gold from light to dark, cream as they land.
+HUD icons stay at about the detail of the crown: seven colours, one outline.

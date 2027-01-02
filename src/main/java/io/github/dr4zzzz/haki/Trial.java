@@ -29,6 +29,8 @@ final class Trial {
     static final SoundEvent WIND=sound("punch_wind"), PUNCH=sound("punch");
     /** One for each look at the hand. */
     static final SoundEvent[] LOOK={sound("hand1"),sound("hand2"),sound("hand3"),sound("hand4")};
+    /** The treasure chest that follows the fourth look. */
+    static final SoundEvent CHEST=sound("chest");
     private static SoundEvent sound(String name) { return SoundEvent.of(Identifier.of("haki",name)); }
 
     /** Starts the scene, or ends it early when there is no Squire (-1). */
@@ -67,7 +69,7 @@ final class Trial {
     static void init() {
         Registry.register(Registries.ENTITY_TYPE,Identifier.of("haki","iron_squire"),Squire.TYPE);
         Registry.register(Registries.ITEM,Identifier.of("haki","iron_squire"),Squire.Place.ITEM);
-        for (var s : List.of(WIND,PUNCH,LOOK[0],LOOK[1],LOOK[2],LOOK[3])) Registry.register(Registries.SOUND_EVENT,s.getId(),s);
+        for (var s : List.of(WIND,PUNCH,LOOK[0],LOOK[1],LOOK[2],LOOK[3],CHEST)) Registry.register(Registries.SOUND_EVENT,s.getId(),s);
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.COMBAT).register(entries -> entries.add(Squire.Place.ITEM));
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.INGREDIENTS).register(entries -> entries.add(Squire.Place.ITEM));
         PayloadTypeRegistry.playS2C().register(Scene.ID,Scene.CODEC);

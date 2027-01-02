@@ -11,7 +11,7 @@ Carry the knot in any inventory slot and damage hostile mobs. It needs 400 damag
 - **Mace throw (hold right-click with Armament on):** needs Advanced Armament, which cannot be earned in survival yet. You need 25% Armament to start charging. A throw costs 10% to 25%. Sneak to use an offhand item instead.
 - **Conqueror's (hold J with a sword):** awakens when you help defeat a Warden, Wither, Elder Guardian or Ender Dragon. Then it needs a full meter.
 
-To test without charging, use `/give @s haki:test_knot`. It gives unlimited Haki while carried. To test the real costs, use `/give @s haki:knot[haki:willpower=99,minecraft:custom_model_data=2]` and hit a zombie. Once awakened, operators can toggle Advanced Armament with `/haki advanced`.
+To test without charging, use `/give @s haki:test_knot`. It gives unlimited Haki while carried. To test the real costs, use `/give @s haki:knot[haki:willpower=99,minecraft:custom_model_data=2]` and hit a zombie. Once awakened, operators can toggle Advanced Armament with `/haki advanced`. `/haki full` fills Armament, `/haki step` completes the next of the four steps, `/haki look 1` to `/haki look 4` only shows one, and `/haki reset` starts over.
 
 ## Windows development
 

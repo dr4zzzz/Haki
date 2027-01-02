@@ -19,7 +19,7 @@ public final class DemoServer implements ModInitializer {
         for (String line : lines) s.getCommandManager().executeWithPrefix(s.getCommandSource(),line);
     }
     /** Time for the previews of the other three looks. */
-    private static final int LOOKS=265;
+    private static final int LOOKS=385;
     private void check(boolean ok,String what) {
         System.out.println((ok ? "DEMO ok: " : "DEMO FAILED: ")+what);
         failed|=!ok;
@@ -110,6 +110,7 @@ public final class DemoServer implements ModInitializer {
         if (t==PunchPose.END+150) { Trial.preview(p,4); stage="look4"; }
         if (t==PunchPose.END+LOOKS) {
             check(DemoClient.step()==0 && Trial.steps(p)==1,"previews earn nothing");
+            check(DemoClient.chests()==1 && !ChestView.running(),"the treasure chest came up once, opened and left");
             stage="again";
             run(s,"tick rate 20");
             Willpower.setArm(p,Willpower.CAP);
@@ -140,6 +141,16 @@ public final class DemoServer implements ModInitializer {
         }
         int from=10;
         for (int i=1;i<=5;i++) { // The fifth earns nothing.
+            if (i==5) { // The chest has had its time. Advanced Armament, switched on, for a picture of the HUD.
+                from+=110;
+                if (t==from-40) {
+                    check(DemoClient.chests()==2,"the real unlock brings up the chest");
+                    run(s,"execute as @a run haki full");
+                    Armament.start(p);
+                    stage="adv";
+                }
+                if (t==from-2) stage="";
+            }
             int done=Math.min(i,4), look=i<5 ? i : 0;
             if (t==from) {
                 run(s,"execute as @a run haki full");

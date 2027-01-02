@@ -21,6 +21,10 @@ public final class DemoClient implements ClientModInitializer {
     static boolean inked() { return (drawn&3)==3; }
     private static boolean looking() { return stage.startsWith("look"); }
     static int step() { return HandLook.step(); }
+    private static volatile int chests;
+    private static boolean up;
+    /** How often a chest has opened. */
+    static int chests() { return chests; }
     private boolean hooked;
 
     @Override public void onInitializeClient() {
@@ -49,6 +53,8 @@ public final class DemoClient implements ClientModInitializer {
                 }
             }
             if (HandLook.fresh() && !looking()) pops++;
+            if (ChestView.opened() && !up) chests++;
+            up=ChestView.opened();
             if (stage.equals("end") && clock-since>20) mc.scheduleStop();
         });
     }
@@ -59,9 +65,9 @@ public final class DemoClient implements ClientModInitializer {
             vanished=true;
             System.out.println("DEMO FAILED: the player vanishes in the middle of the scene");
         }
-        if (!stage.equals("coat") && !stage.equals("punch") && !looking() || mc.world==null) return;
+        if (!stage.equals("coat") && !stage.equals("punch") && !stage.equals("adv") && !looking() || mc.world==null) return;
         double t=clock-since+delta;
-        if (t-last<(PunchScene.inked()!=null ? .2 : .45) || t>150) return;
+        if (t-last<(PunchScene.inked()!=null ? .2 : .45) || t>(stage.equals("look4") ? 240 : 150)) return;
         last=t;
         var folder=new File("shots");
         folder.mkdirs();
