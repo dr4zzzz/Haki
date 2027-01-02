@@ -146,4 +146,10 @@ No visual change.
 - Cancelling mid-spin (no target, weapon swap, screen opened) removes the animation at once, so the mace snaps to idle.
 
 ## Next action
-User asked for a jackpot-style unlock pop-up at the bottom middle of the screen (alpha.80): send a preview with sound and wait for a yes before building it. Then: redo the normal hit effects without lightning, and agree steps 2 to 4.
+Unlock pop-up at the bottom middle of the screen (alpha.80), still being designed with the user:
+- Sound decided: "Treasure chest" (chains, deep iron bells, gong, heavy boom, coins).
+- Direction decided: **treasure chest**, Minecraft style and One Piece flavour, not a slot machine. Send a new preview and wait for a yes before building it.
+- The sword in the HUD is to be replaced by a **black fist**. Ten designs are out for review (off / on / Advanced states); wait for the user's pick.
+- Steps 2 to 4: asked again, no answer yet.
+
+Then: redo the normal hit effects without lightning, and agree steps 2 to 4.
